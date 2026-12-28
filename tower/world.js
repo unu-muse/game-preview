@@ -15,16 +15,16 @@ const kinds=[
 const waves=[
  ['赤钳登陆','00000000',1.36,1],
  ['急行墨仔','001100110011',1.02,1.1],
- ['铁甲先锋','20000200002',1.1,1.12],
- ['蟹群突袭','000000110000001111',.66,1.4],
- ['鼓泡援军','0031002310031012',.96,1.5],
- ['巨钳王','0021011400112200',.97,1.65],
- ['墨潮','1110111112111112111111',.63,2.05],
- ['铁壁阵','22032022210322022',.98,2.13],
- ['潮涌','03001031000030101113001110',.6,2.62],
- ['双王来袭','21140010210341011120',.92,2.55],
- ['破浪军团','2300112030112230011320111230',.68,3.14],
- ['终焉海啸','20241110322101034211123011022',.78,3.55]
+ ['铁甲先锋','20000200002',1.1,1.29],
+ ['蟹群突袭','000000110000001111',.66,1.82],
+ ['鼓泡援军','0031002310031012',.96,1.83],
+ ['巨钳王','0021011400112200',.97,1.67],
+ ['墨潮','1110111112111112111111',.63,2.67],
+ ['铁壁阵','22032022210322022',.98,2.85],
+ ['潮涌','03001031000030101113001110',.6,3.8],
+ ['双王来袭','21140010210341011120',.92,2.65],
+ ['破浪军团','2300112030112230011320111230',.68,4.49],
+ ['终焉海啸','20241110322101034211123011022',.78,3.73]
 ];
 const dist2=(a,b)=>(a.x-b.x)**2+(a.y-b.y)**2;
 function stats(type,l=1){
@@ -41,16 +41,24 @@ class World{
  }
  get wave(){return Math.min(12,this.clear+1)}
  get spec(){return waves[this.wave-1]}
- pos(d){
+ // d measures progress to the lighthouse. Project each lane onto the
+ // smoothed road normal so splash, tower range and touch use the same feet.
+ pos(d,lane=0){
   const line=this.land.line;
   let a=0,b=line.length-1;while(b>a+1){let i=(a+b)>>1;if(line[i].d>d)b=i;else a=i}
   const p=line[a],r=line[b],t=(d-p.d)/(r.d-p.d);
-  return {x:p.x+(r.x-p.x)*t,y:p.y+(r.y-p.y)*t};
+  let x=p.x+(r.x-p.x)*t,y=p.y+(r.y-p.y)*t;
+  if(lane){
+   const from=this.pos(Math.max(0,d-38)),to=this.pos(Math.min(d+38,this.land.len));
+   const dx=to.x-from.x,dy=to.y-from.y,shift=lane*22/Math.hypot(dx,dy);
+   x-=dy*shift;y+=dx*shift
+  }
+  return {x,y};
  }
  build(i,k){
   let t=this.towers[i],s=stats(k);
   if(!t||t.level||s.cost>this.gold)return false;
-  Object.assign(t,s,{type:k,level:1,cool:0,spent:s.cost,fired:-5});
+  Object.assign(t,s,{type:k,level:1,cool:0,spent:s.cost,fired:-5,target:null});
   this.gold-=s.cost;return true
  }
  upgrade(i){
@@ -60,6 +68,9 @@ class World{
  }
  sell(i){
   let t=this.towers[i];if(!t||!t.level)return false;
+  // A tier-three bow queues its second bolt before it actually leaves.
+  // Keep projectiles in flight, cancel only unlaunched shots from this slot.
+  this.shots=this.shots.filter(b=>b.life<=b.dur||b.x!==t.x||b.y!==t.y);
   this.gold+=Math.floor(t.spent*.75);t.type=-1;t.spent=t.level=0;return true
  }
  start(){
@@ -67,9 +78,29 @@ class World{
   this.phase='active';this.spawn=0;this.until=0;this.elapsed=0;this.hurt=0;
   this.emit('wave',this.wave);return true
  }
+ // Commit at spawn. Fast runners prefer a clear passing lane. No sideways
+ // teleporting when something dies, slows down or overtakes at a bend.
+ laneFor(speed){
+  let best=Infinity,chosen=0;
+  for(const lane of [-1,1,0]){
+   let cost=lane===0?.9:0;
+   for(const ahead of this.foes){
+    const gap=Math.max(1,ahead.d),catchTime=gap/Math.max(.01,speed-ahead.v);
+    const risk=60/gap+Math.max(0,121-gap)/7+(catchTime<14?100/(5+catchTime):0);
+    cost+=risk/(1+3*(lane-ahead.lane)**2)
+   }
+   if(cost<best){best=cost;chosen=lane}
+  }
+  return chosen
+ }
  summon(k){
   const a=kinds[k],hp=Math.round(a.hp*this.spec[3]*(this.map?1.12:1));
-  const e={...this.pos(0),id:++this.id,k,d:0,v:a.v,hp,max:hp,slow:0,freeze:0,hit:-1,rage:false};
+  const lane=this.laneFor(a.v);
+  const e={...this.pos(0,lane),lane,id:++this.id,k,d:0,v:a.v,hp,max:hp,slow:0,freeze:0,hit:-1,rage:false};
+  if(k===4){
+   const list=this.spec[1],first=list.indexOf('4');
+   if(first!==list.lastIndexOf('4'))e.crest=this.spawn===first+1?1:2
+  }
   this.foes.push(e);
  }
  damage(e,n,k){
@@ -84,10 +115,10 @@ class World{
    }
  }
  meteor(p){
-  if(this.cd>0||this.phase!=='active'||!this.foes.some(e=>dist2(e,p)<=116**2))return false;
+  if(this.cd>0||this.phase!=='active'||!this.foes.some(e=>e.hp>0&&dist2(e,p)<=116**2))return false;
   this.cd=24;
   this.emit('meteor',p);
-  this.foes.forEach(e=>{if(dist2(p,e)<=116**2){this.damage(e,185+this.wave*32,5);e.freeze=.8}});
+  this.foes.forEach(e=>{if(e.hp>0&&dist2(p,e)<=116**2){this.damage(e,185+this.wave*32,5);e.freeze=.8}});
   return true;
  }
  fire(t,e){
@@ -105,7 +136,7 @@ class World{
     let n=k===0&&t.level===3?2:1;
     for(let i=0;i<n;i++){
      let dur=Math.sqrt(dist2(t,e))/(k===1?398:660)+.06;
-     this.shots.push({x:t.x,y:t.y-48,life:dur+i*.11,dur,e,k,dmg:t.dmg,l:t.level});
+     this.shots.push({x:t.x,y:t.y,life:dur+i*.11,dur,e,k,dmg:t.dmg,l:t.level});
     }
   }
   this.emit('fire',t,chain);
@@ -117,7 +148,7 @@ class World{
     this.damage(a,b.dmg,k);
     if(k===2){a.slow=1.9;if(b.l===3)a.freeze=Math.max(a.freeze,.4)}
   }
-  this.emit('hit',e,k);
+  this.emit('hit',e,k,r);
  }
  step(dt){
   if(this.phase!=='active')return;
@@ -133,9 +164,11 @@ class World{
    e.d+=dt*e.v*(e.freeze>0?0:e.slow>0?(e.k===4?.78:.52):1);
    if(e.d>=this.land.len){
     const loss=kinds[e.k].loss;this.hurt+=loss;this.hp=Math.max(0,this.hp-loss);e.hp=0;
+    // In-flight shots and loss text still follow this point after removal.
+    e.d=this.land.len;Object.assign(e,this.pos(e.d,e.lane));
     this.emit('leak',e,loss);if(!this.hp){this.phase='lose';this.emit('lose');return}
-   }else Object.assign(e,this.pos(e.d));
-   if(e.k===3&&e.d>this.land.len*.51&&!e.boost){
+   }else Object.assign(e,this.pos(e.d,e.lane));
+   if(e.hp>0&&e.k===3&&e.d>this.land.len*.51&&!e.boost){
      e.boost=true;for(let a of this.foes)if(a.hp>0&&dist2(e,a)<140**2)a.hp=Math.min(a.max,a.hp+Math.round(.22*a.max));
      this.emit('heal',e);
    }

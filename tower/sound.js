@@ -19,7 +19,9 @@ var Sound = (function () {
     win: ['audio/win.mp3', .64, 1000, 3710, 4],
     lose: ['audio/lose.mp3', .64, 1000, 3210, 4],
     deny: ['audio/deny.mp3', .49, 150, 325, 2],
-    pause: ['audio/pause.mp3', .42, 110, 385, 2]
+    pause: ['audio/pause.mp3', .42, 110, 385, 2],
+    // Distinct transition cue for the end-of-wave reward banner.
+    ready: ['audio/coin.mp3', .16, 216, 338, 1]
   };
   let started = false, paused = false, muted = false, chapter = 0, song = null;
   let blocked = false, warned = false, duckUntil = 0;
@@ -40,15 +42,22 @@ var Sound = (function () {
       if (p && typeof p.catch === 'function') p.catch(failed);
     } catch (e) { failed(e); }
   }
+  function stop(a) {
+    if (!a) return;
+    try {
+      if (typeof a.pause === 'function') a.pause();
+      else if (typeof a.stop === 'function') a.stop();
+    } catch (e) { report(e); }
+  }
   function halt() {
     for (const v of pool) {
-      v.audio.pause();
+      stop(v.audio);
       v.until = 0;
     }
   }
   function sync() {
     if (!started || muted || paused || typeof Audio === 'undefined') {
-      if (song) song.pause();
+      stop(song);
       halt();
       return;
     }
@@ -74,7 +83,7 @@ var Sound = (function () {
     chapter = index;
     duckUntil = 0;
     if (song && changed) {
-      song.pause();
+      stop(song);
       song = null;
     }
     if (started) sync();
@@ -88,9 +97,13 @@ var Sound = (function () {
       halt();
       duckUntil = now + spec[3];
       if (song) song.volume = .09;
-      setTimeout(function () {
-        if (song && Date.now() >= duckUntil) song.volume = .34;
-      }, spec[3] + 25);
+      const current = song;
+      setTimeout(optional(function () {
+        if (song && song === current && duckUntil && Date.now() >= duckUntil) {
+          song.volume = .34;
+          duckUntil = 0;
+        }
+      }), spec[3] + 25);
     }
     let v = pool.find(p => p.until <= now && p.key === key);
     if (!v) v = pool.find(p => p.until <= now);
@@ -107,7 +120,7 @@ var Sound = (function () {
     v.until = now + spec[3];
     v.priority = priority;
     const a = v.audio;
-    a.pause();
+    stop(a);
     a.src = spec[0];
     a.volume = spec[1];
     run(a);
@@ -118,5 +131,27 @@ var Sound = (function () {
   function pause(state) {
     if (paused !== !!state) { paused = !!state; sync(); }
   }
-  return {start, play, music, mute, pause};
+  function restart() {
+    halt();
+    for (const key of Object.keys(last)) delete last[key];
+    music(0);
+    pause(false);
+  }
+  // The host may expose an Audio constructor even when the audio device
+  // cannot be opened. A broken device must not stop input or the game loop.
+  let disabled = false;
+  function optional(fn) {
+    return function (value) {
+      if (disabled) return;
+      try { fn(value); }
+      catch (e) {
+        disabled = true;
+        stop(song);
+        halt();
+        report(e);
+      }
+    };
+  }
+  return {start:optional(start), play:optional(play), music:optional(music),
+          mute:optional(mute), pause:optional(pause), restart:optional(restart)};
 })();
