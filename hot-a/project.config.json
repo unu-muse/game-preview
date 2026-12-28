@@ -1,0 +1,10 @@
+{
+  "projectname": "莲池拾光",
+  "description": "一款竖屏 Canvas 叠牌消除游戏",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "platform": "douyin",
+  "orientation": "portrait",
+  "render": "canvas2d",
+  "sameOrigin": true
+}
