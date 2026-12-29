@@ -9,11 +9,12 @@ const stats={
 };
 function fighter(n){
  return {n,dir:n?-1:1,x:n?422:218,state:'idle',t:0,age:0,hp:150,scar:150,grit:100,energy:0,
-   stride:0,cd:0,parryCD:0,cool:0,push:0,buffer:null,chain:0,combo:0,tally:0,top:0,blocks:0,perfect:0,attacks:0}
+   swing:null,brace:0,fresh:false,retreating:false,travel:0,duration:0,stride:0,cd:0,parryCD:0,cool:0,push:0,buffer:null,chain:0,combo:0,tally:0,top:0,blocks:0,perfect:0,attacks:0}
 }
 const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
 const ramp=x=>1-Math.cos(clamp(x,0,1)*Math.PI/2);
 const forwardSpeed=2.75,rightWall=572;
+const finisherWind=12;
 const retreatStep=2.18*.95,retreatWind=stats.crush.wind+10;
 function knockback(f){
  if(f.push){f.x+=f.push*.24;f.push*=.76;if(Math.abs(f.push)<.15)f.push=0}
@@ -46,21 +47,56 @@ class Duel{
    for(let i=0;i<steps&&target.push;i++)knockback(target);
    return {span,left,inReach,canClose:reaches(steps)}
  }
+ // Can a tap on the next simulation tick connect before the defender
+ // can act? Use the same link point and wind-up as advance.
+ canLink(){
+   const [a,b]=this.f,s=a.swing;
+   if(this.phase!=='fight'||!s?.land||!a.combo||
+      (a.state!=='cut'&&a.state!=='rise')||!(b.state==='hit'||b.state==='stun'))return false;
+   const wait=Math.max(1,s.wind+s.live-a.t);
+   return b.t+wait+(a.chain?finisherWind:stats.rise.wind)<b.duration
+ }
  guardInRange(){
    const [a,b]=this.f,s=b.swing;
    // If the player stops and guards now, will the lunge reach?
    return b.x-a.x<=s.reach+s.travel*(1-ramp(b.t/s.wind))
  }
  cancel(){this.f[0].buffer=null}
+ // Coalesce repeats into a single command. If a later press slides
+ // off, the earlier tap can still fire, but only on its original timer.
+ releaseInput(source,cancelled=false){
+   const f=this.f[0];
+   let newer=null;
+   for(let b=f.buffer;b;newer=b,b=b.prior){
+     if(b.source!==source)continue;
+     if(!cancelled)delete b.prior;
+     else if(newer)newer.prior=b.prior;
+     else f.buffer=b.prior||null;
+     return
+   }
+ }
  queue(action,source){
-   if(this.phase==='fight'||(this.phase==='ready'&&this.count<10))this.f[0].buffer={action,left:12,source}
+   if(this.phase!=='fight'&&!(this.phase==='ready'&&this.count<10))return;
+   const f=this.f[0],left=12;
+   // Timers pause together in hit-stop. Only a light input can
+   // chain before recovery. An impossible command must not replace it.
+   if(action==='dash'&&f.cd>left)return;
+   const s=f.swing;
+   if(s&&action!=='cut'&&s.wind+s.live+s.end-f.t>left)return;
+   const prior=f.buffer;
+   f.buffer={action,left,source};
+   if(prior?.action===action&&prior.source!==source)f.buffer.prior=prior
  }
  set(f,state){f.t=0;f.state=state;f.swing=null;if(f.retreating&&state!=='walk')f.retreating=false}
  attack(f,id,chain=0){
    const spec=stats[id];if(!spec)return;
    const fromRetreat=f.retreating&&id==='crush';
    this.set(f,id);f.chain=chain;f.attacks++;
-   f.swing={...spec,hit:false,land:false,wind:chain===2?12:spec.wind};
+   f.swing={wind:chain===2?finisherWind:spec.wind,live:spec.live,end:spec.end,power:spec.power,
+     posture:spec.posture,push:spec.push,reach:spec.reach,travel:spec.travel,stop:spec.stop,
+     stun:spec.stun,hit:false,land:false,fromRetreat:false};
+   // The heavy fighter trades light-chain charge for a committed blow.
+   if(this.oni&&!f.n&&id==='crush'&&!chain)f.swing.power+=6;
    if(fromRetreat){
      f.swing.fromRetreat=true;
      f.swing.wind=retreatWind
@@ -177,6 +213,9 @@ class Duel{
    if(f.cool>0)f.cool--;else if(f.state!=='guard')f.grit=Math.min(100,f.grit+.55);
    if(f.tally>0){if(!--f.tally)f.combo=0}
    if(f.buffer&&--f.buffer.left<0)f.buffer=null;
+   for(let b=f.buffer;b?.prior;b=b.prior){
+     if(--b.prior.left<0)delete b.prior
+   }
    knockback(f);
    if(f.state==='hit'||f.state==='stun'){
      if(f.t<f.duration)return;
@@ -205,7 +244,7 @@ class Duel{
    if(choice){
      if(choice==='dash'&&!f.cd){
        if(!f.n)this.ai.loop=0;
-       this.set(f,'dash');f.cd=43;f.buffer=null;f.travel=cmd.axis||f.dir;this.send('dash');return
+       this.set(f,'dash');f.cd=43;f.travel=cmd.axis||f.buffer.axis||f.dir;f.buffer=null;this.send('dash');return
      }
      if(choice==='cut'||choice==='crush'||(choice==='burst'&&f.energy>=100)){
        this.attack(f,choice);f.buffer=null;return
@@ -259,7 +298,8 @@ class Duel{
      g.energy+=13;f.combo++;f.top=Math.max(f.top,f.combo);if(!f.n)this.best=Math.max(f.top,this.best);
      f.tally=33;s.land=true;g.combo=g.tally=0;
    }
-   f.energy=clamp(f.energy+(move==='burst'?0:s.land?16:5),0,100);g.energy=clamp(g.energy,0,100)
+   const gain=this.oni&&!f.n?(move==='crush'&&!f.chain?26:10):16;
+   f.energy=clamp(f.energy+(move==='burst'?0:s.land?gain:5),0,100);g.energy=clamp(g.energy,0,100)
    g.hp=Math.max(0,g.hp-damage);
    this.freeze=type==='parry'?8:type==='guard'?3:s.stop;
    const ev={type,move,strong,damage,x:g.x-f.dir*(type==="guard"||type==="parry"?34:16),y:-63,n:f.n,combo:s.land?f.combo:0,at:this.clock};
@@ -281,6 +321,9 @@ class Duel{
  }
  tick(player={}){
    const [a,b]=this.f;
+   // Sample buffered dash directions even during the countdown and
+   // hit-stop. Only simulation steps in advance consume their lifetime.
+   if(a.buffer?.action==='dash'&&player.axis)a.buffer.axis=player.axis;
    for(const f of this.f)f.scar=Math.max(f.hp,f.scar-.55);
    if(this.freeze>0){this.freeze--;return}
    if(this.phase==='ready'){if(!--this.count)this.phase='fight';return}
@@ -289,14 +332,19 @@ class Duel{
      a.t++;b.t++;
      const loser=this.f[1-this.win];loser.x+=loser.push*.23;loser.push*=.77;this.space();
      if(!--this.count){
-       if(this.score[this.win]===2){this.phase='result';this.send(this.win?'lose':'win')}
+       if(this.single||this.score[this.win]===2){this.phase='result';this.send(this.win?'lose':'win')}
        else{this.round++;this.begin();this.send('round')}
      }
      return
    }
    if(this.phase!=='fight')return;
    this.clock++;
-   const cmd=this.brain(b,a);
+   let cmd;
+   if(this.pilot){
+     const orders=this.pilot(this.clock,a,b);
+     if(orders[0])player=orders[0];
+     cmd=orders[1]
+   }else cmd=this.brain(b,a);
    for(let f of this.f)if(f.brace)f.brace--;
    const xa=a.x,xb=b.x;
    this.advance(a,b,player);this.advance(b,a,cmd);this.space();
