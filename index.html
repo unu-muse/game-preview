@@ -1,49 +1,89 @@
 <!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>游戏预览 · 点开直接玩</title>
-<meta name="description" content="11 款小游戏试玩，点开直接玩">
+<meta name="description" content="11 款小游戏试玩：5 款进行中、6 款已完成，点开直接玩">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#0b0e1a;color:#f2f4ff;min-height:100dvh}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:radial-gradient(900px 500px at 80% -10%,#1d2a5e 0,transparent 60%),radial-gradient(700px 420px at -10% 30%,#2a1a4d 0,transparent 55%),#0b0e1a;color:#f2f4ff;min-height:100dvh}
 .wrap{max-width:560px;margin:0 auto;padding:34px 18px 48px}
 .kicker{font-size:12px;letter-spacing:4px;color:#8ea2ff;font-weight:700}
-h1{font-size:40px;line-height:1.1;margin:8px 0;letter-spacing:1px}
+h1{font-size:42px;line-height:1.1;margin:8px 0;letter-spacing:1px}
 .sub{color:#aab3d6;font-size:15px;line-height:1.6;margin:0}
-.tip{display:inline-block;margin-top:12px;padding:7px 12px;border:1px solid #2a3358;border-radius:999px;color:#c6cffb;font-size:13px;background:#121831}
-h2{font-size:15px;letter-spacing:3px;color:#8ea2ff;margin:30px 2px 14px;font-weight:800}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:20px 0 6px}
+.stat{background:rgba(20,26,51,.75);border:1px solid #232c52;border-radius:16px;padding:13px 12px;text-align:center}
+.stat b{font-size:26px;display:block;line-height:1.1}
+.stat span{font-size:12px;color:#98a3cc}
+.stat .y{color:#ffd97a}.stat .g{color:#8ff0b3}.stat .b{color:#8ea2ff}
+.tabs{display:flex;gap:8px;margin:20px 0 4px;position:sticky;top:0;padding:10px 0;background:linear-gradient(#0b0e1a 82%,transparent);z-index:5}
+.tab{flex:1;padding:11px 0;border-radius:999px;border:1px solid #2a3358;background:#121831;color:#c6cffb;font-size:15px;font-weight:700;cursor:pointer}
+.tab.on{background:#3b5bff;border-color:#3b5bff;color:#fff}
+.sec{margin-top:26px}
+.sec-head{display:flex;align-items:baseline;gap:10px;margin:0 2px 6px}
+.sec-head h2{font-size:21px;margin:0;letter-spacing:1px}
+.sec-head .n{font-size:13px;color:#98a3cc}
+.sec-desc{color:#98a3cc;font-size:13.5px;line-height:1.6;margin:0 2px 16px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 a.card{display:block;text-decoration:none;color:inherit;background:#141a33;border:1px solid #232c52;border-radius:20px;overflow:hidden;transition:transform .15s,border-color .15s}
-a.card:active{transform:scale(.975)}
+a.card:active{transform:scale(.975);border-color:#3b5bff}
 .cover{aspect-ratio:9/12;background:#1c2447 center/cover no-repeat;position:relative}
 .cover .ph{position:absolute;inset:0;display:grid;place-items:center;font-size:54px}
-.badge{position:absolute;top:10px;left:10px;padding:4px 9px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(10,14,30,.72);color:#ffd97a}
-.badge.done{color:#8ff0b3}
+.badge{position:absolute;top:10px;left:10px;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:800;background:rgba(10,14,30,.75);color:#ffd97a;backdrop-filter:blur(4px)}
+.badge.done{color:#8ff0b3}.badge.test{color:#8ea2ff}
 .meta{padding:13px 14px 15px}
 .name{font-size:19px;font-weight:800}
-.desc{color:#98a3cc;font-size:13px;margin-top:4px;line-height:1.5;min-height:39px}
-.play{margin-top:9px;font-size:13px;font-weight:700;color:#8ea2ff}
-footer{margin-top:36px;color:#6d78a3;font-size:12.5px;line-height:1.7;text-align:center}
-@media(min-width:700px){.wrap{max-width:760px}.grid{grid-template-columns:repeat(3,1fr)}h1{font-size:48px}}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.tag{font-size:11px;padding:2px 8px;border-radius:999px;background:#1c2447;color:#aab3d6}
+.desc{color:#98a3cc;font-size:13px;margin-top:8px;line-height:1.55;min-height:40px}
+.bar{height:6px;border-radius:99px;background:#232c52;margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#3b5bff,#8ea2ff)}
+.bar.full i{background:linear-gradient(90deg,#2fbf71,#8ff0b3)}
+.row{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:12px;color:#98a3cc}
+.play{font-size:13px;font-weight:800;color:#8ea2ff}
+footer{margin-top:38px;color:#6d78a3;font-size:12.5px;line-height:1.8;text-align:center}
+.hide{display:none}
+@media(min-width:700px){.wrap{max-width:780px}.grid{grid-template-columns:repeat(3,1fr)}h1{font-size:50px}}
 </style></head><body><div class="wrap">
 <div class="kicker">GAME PREVIEW</div><h1>游戏预览</h1>
-<p class="sub">11 款小游戏，点开直接玩，不用下载。建议竖屏、开声音。</p>
-<span class="tip">新五款持续更新中 · 旧六款可完整试玩</span>
-
-<h2>新五款 · 更新中</h2>
-<div class="grid">
-<a class="card" href="/game-preview/fight/"><div class="cover" style="background-image:url(covers/fight.jpg)"><span class="badge">更新中</span></div><div class="meta"><div class="name">暮影对决</div><div class="desc">格斗 · 格挡交锋 · 剧情试炼</div><div class="play">▶ 开始试玩</div></div></a>
-<a class="card" href="/game-preview/mystery/"><div class="cover" style="background-image:url(covers/mystery.jpg)"><span class="badge">更新中</span></div><div class="meta"><div class="name">重影车站</div><div class="desc">推理悬疑 · 线索多结局</div><div class="play">▶ 开始试玩</div></div></a>
-<a class="card" href="/game-preview/life/"><div class="cover" style="background-image:url(covers/life.jpg)"><span class="badge">更新中</span></div><div class="meta"><div class="name">晴日照相馆</div><div class="desc">模拟人生 · 养成日程</div><div class="play">▶ 开始试玩</div></div></a>
-<a class="card" href="/game-preview/farm/"><div class="cover" style="background-image:url(covers/farm.jpg)"><span class="badge">更新中</span></div><div class="meta"><div class="name">兔邮局农场</div><div class="desc">经营农场 · 种植订单</div><div class="play">▶ 开始试玩</div></div></a>
-<a class="card" href="/game-preview/racing/"><div class="cover" style="background-image:url(covers/racing.jpg)"><span class="badge">更新中</span></div><div class="meta"><div class="name">弯道热浪</div><div class="desc">竞速漂移 · 计时挑战</div><div class="play">▶ 开始试玩</div></div></a>
+<p class="sub">点开直接玩，不用下载。建议竖屏、开声音。<br>进行中的会持续更新，玩到硬伤直接告诉泽锐。</p>
+<div class="stats">
+<div class="stat"><b class="b">11</b><span>全部游戏</span></div>
+<div class="stat"><b class="y">5</b><span>进行中</span></div>
+<div class="stat"><b class="g">6</b><span>已完成</span></div>
+</div>
+<div class="tabs">
+<button class="tab on" data-f="all">全部</button>
+<button class="tab" data-f="doing">进行中 · 5</button>
+<button class="tab" data-f="done">已完成 · 6</button>
 </div>
 
-<h2>旧六款 · 可试玩</h2>
+<section class="sec" data-sec="doing">
+<div class="sec-head"><h2>🟡 进行中</h2><span class="n">新五款 · 持续更新</span></div>
+<p class="sec-desc">正在扩内容、打磨 UI 与交互，版本会不断刷新。现在玩到的是当前最新版，判硬伤最有用。</p>
 <div class="grid">
-<a class="card" href="/game-preview/orchard/"><div class="cover"><div class="ph" style="background:linear-gradient(160deg,#2c7a7b,#17494b)">☁️</div><span class="badge done">完结</span></div><div class="meta"><div class="name">云朵果园</div><div class="desc">叠层三消 · 30 关</div><div class="play">▶ 开始试玩</div></div></a>
-<a class="card" href="/game-preview/relax/"><div class="cover"><div class="ph" style="background:linear-gradient(160deg,#2b6cb0,#173d66)">🧘</div><span class="badge done">完结</span></div><div class="meta"><div class="name">汽水啵啵</div><div class="desc">捏一捏 · 放松解压</div><div class="play">▶ 开始试玩</div></div></a>
-<a class="card" href="/game-preview/3d/"><div class="cover" style="background-image:url(covers/3d.jpg)"></div><div class="meta"><div class="name">落日飞驰</div><div class="desc">3D 竞速 · 六赛段</div><div class="play">▶ 开始试玩</div></div></a>
-<a class="card" href="/game-preview/tower/"><div class="cover" style="background-image:url(covers/tower.jpg)"></div><div class="meta"><div class="name">守潮灯塔</div><div class="desc">塔防 · 布塔守城门</div><div class="play">▶ 开始试玩</div></div></a>
-<a class="card" href="/game-preview/hot-a/"><div class="cover"><div class="ph" style="background:linear-gradient(160deg,#9c4221,#5c2410)">🪷</div></div><div class="meta"><div class="name">莲池拾光</div><div class="desc">热门机制原创变体</div><div class="play">▶ 开始试玩</div></div></a>
-<a class="card" href="/game-preview/hot-b/"><div class="cover"><div class="ph" style="background:linear-gradient(160deg,#97266d,#57163e)">⚡</div></div><div class="meta"><div class="name">潮汐灯塔</div><div class="desc">热门机制原创变体</div><div class="play">▶ 开始试玩</div></div></a>
+<a class="card" href="/game-preview/fight/"><div class="cover" style="background-image:url(covers/fight.jpg)"><span class="badge">进行中</span></div><div class="meta"><div class="name">暮影对决</div><div class="tags"><span class="tag">格斗</span><span class="tag">格挡交锋</span><span class="tag">剧情试炼</span></div><div class="desc">黄昏擂台一对一，读招格挡、蓄势反击，试炼模式层层加压。</div><div class="bar"><i style="width:55%"></i></div><div class="row"><span>12-30 凌晨版</span><span class="play">▶ 试玩</span></div></div></a>
+<a class="card" href="/game-preview/mystery/"><div class="cover" style="background-image:url(covers/mystery.jpg)"><span class="badge">进行中</span></div><div class="meta"><div class="name">重影车站</div><div class="tags"><span class="tag">推理悬疑</span><span class="tag">线索收集</span><span class="tag">多结局</span></div><div class="desc">雨夜车站里找线索、拼时间线，你的选择决定最后真相。</div><div class="bar"><i style="width:55%"></i></div><div class="row"><span>12-30 凌晨版</span><span class="play">▶ 试玩</span></div></div></a>
+<a class="card" href="/game-preview/life/"><div class="cover" style="background-image:url(covers/life.jpg)"><span class="badge">进行中</span></div><div class="meta"><div class="name">晴日照相馆</div><div class="tags"><span class="tag">模拟人生</span><span class="tag">养成</span><span class="tag">日程经营</span></div><div class="desc">经营一家小照相馆，安排日程、接待客人、解锁新场景。</div><div class="bar"><i style="width:45%"></i></div><div class="row"><span>12-29 上午版</span><span class="play">▶ 试玩</span></div></div></a>
+<a class="card" href="/game-preview/farm/"><div class="cover" style="background-image:url(covers/farm.jpg)"><span class="badge">进行中</span></div><div class="meta"><div class="name">兔邮局农场</div><div class="tags"><span class="tag">经营农场</span><span class="tag">种植</span><span class="tag">订单配送</span></div><div class="desc">种菜、接订单、给小动物送信，农场和邮局一起经营。</div><div class="bar"><i style="width:45%"></i></div><div class="row"><span>12-29 上午版</span><span class="play">▶ 试玩</span></div></div></a>
+<a class="card" href="/game-preview/racing/"><div class="cover" style="background-image:url(covers/racing.jpg)"><span class="badge">进行中</span></div><div class="meta"><div class="name">弯道热浪</div><div class="tags"><span class="tag">竞速</span><span class="tag">漂移</span><span class="tag">计时挑战</span></div><div class="desc">海岸弯道漂移竞速，贴弯加速、刷圈速纪录。</div><div class="bar"><i style="width:45%"></i></div><div class="row"><span>12-29 上午版</span><span class="play">▶ 试玩</span></div></div></a>
+</div></section>
+
+<section class="sec" data-sec="done">
+<div class="sec-head"><h2>🟢 已完成</h2><span class="n">旧六款 · 可完整试玩</span></div>
+<p class="sec-desc">已经收尾的六款，流程完整。其中两款正式完结，四款深测跑完等你判词。</p>
+<div class="grid">
+<a class="card" href="/game-preview/orchard/"><div class="cover"><div class="ph" style="background:linear-gradient(160deg,#2c7a7b,#17494b)">☁️</div><span class="badge done">完结</span></div><div class="meta"><div class="name">云朵果园</div><div class="tags"><span class="tag">叠层三消</span><span class="tag">30 关</span><span class="tag">每日挑战</span></div><div class="desc">层层叠叠的果子牌，凑三消掉，30 关加每日挑战。</div><div class="bar full"><i style="width:100%"></i></div><div class="row"><span>正式完结</span><span class="play">▶ 试玩</span></div></div></a>
+<a class="card" href="/game-preview/relax/"><div class="cover"><div class="ph" style="background:linear-gradient(160deg,#2b6cb0,#173d66)">🧘</div><span class="badge done">完结</span></div><div class="meta"><div class="name">汽水啵啵</div><div class="tags"><span class="tag">解压</span><span class="tag">捏捏乐</span><span class="tag">音效反馈</span></div><div class="desc">捏爆汽水泡泡，变形碎裂加啵啵音效，纯放松。</div><div class="bar full"><i style="width:100%"></i></div><div class="row"><span>正式完结</span><span class="play">▶ 试玩</span></div></div></a>
+<a class="card" href="/game-preview/3d/"><div class="cover" style="background-image:url(covers/3d.jpg)"><span class="badge test">深测完</span></div><div class="meta"><div class="name">落日飞驰</div><div class="tags"><span class="tag">3D 竞速</span><span class="tag">六赛段</span></div><div class="desc">落日海岸 3D 飞驰，六个赛段逐段解锁。</div><div class="bar full"><i style="width:90%"></i></div><div class="row"><span>等判词</span><span class="play">▶ 试玩</span></div></div></a>
+<a class="card" href="/game-preview/tower/"><div class="cover" style="background-image:url(covers/tower.jpg)"><span class="badge test">深测完</span></div><div class="meta"><div class="name">守潮灯塔</div><div class="tags"><span class="tag">塔防</span><span class="tag">布塔</span><span class="tag">守城门</span></div><div class="desc">群岛防线布塔守潮，挡住一波波进攻。</div><div class="bar full"><i style="width:90%"></i></div><div class="row"><span>等判词</span><span class="play">▶ 试玩</span></div></div></a>
+<a class="card" href="/game-preview/hot-a/"><div class="cover"><div class="ph" style="background:linear-gradient(160deg,#9c4221,#5c2410)">🪷</div><span class="badge test">深测完</span></div><div class="meta"><div class="name">莲池拾光</div><div class="tags"><span class="tag">休闲</span><span class="tag">热门机制变体</span></div><div class="desc">莲池里拾光收集，热门玩法原创变体。</div><div class="bar full"><i style="width:90%"></i></div><div class="row"><span>等判词</span><span class="play">▶ 试玩</span></div></div></a>
+<a class="card" href="/game-preview/hot-b/"><div class="cover"><div class="ph" style="background:linear-gradient(160deg,#97266d,#57163e)">⚡</div><span class="badge test">深测完</span></div><div class="meta"><div class="name">潮汐灯塔</div><div class="tags"><span class="tag">休闲</span><span class="tag">热门机制变体</span></div><div class="desc">随潮汐节奏点亮灯塔，热门玩法原创变体。</div><div class="bar full"><i style="width:90%"></i></div><div class="row"><span>等判词</span><span class="play">▶ 试玩</span></div></div></a>
+</div></section>
+
+<footer>试玩版 · 进行中的内容持续更新<br>玩到硬伤直接告诉泽锐：哪款、哪一步、什么现象</footer>
 </div>
-<footer>试玩版 · 内容持续更新<br>玩到硬伤直接告诉泽锐，哪款、哪一步、什么现象</footer>
-</div></body></html>
+<script>
+document.querySelectorAll('.tab').forEach(function(t){t.onclick=function(){
+document.querySelectorAll('.tab').forEach(function(x){x.classList.remove('on')});
+t.classList.add('on');var f=t.dataset.f;
+document.querySelectorAll('.sec').forEach(function(s){
+s.classList.toggle('hide',f!=='all'&&s.dataset.sec!==f)});
+window.scrollTo({top:0,behavior:'smooth'})}});
+</script></body></html>
