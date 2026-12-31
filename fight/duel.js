@@ -26,7 +26,7 @@ class Duel{
  }
  random(){this.seed=(Math.imul(1664525,this.seed)+1013904223)>>>0;return this.seed/4294967296}
  begin(){
-   this.f=[fighter(0),fighter(1)];this.clock=0;this.freeze=0;this.phase=this.practice?'fight':'ready';
+   this.edge=0;this.clutch=0;this.f=[fighter(0),fighter(1)];this.clock=0;this.freeze=0;this.phase=this.practice?'fight':'ready';
    this.count=this.practice?0:84;this.ai={wait:24,order:{},loop:0,lastCut:-99,cycle:0};this.extra=false;
    this.events=[];this.last=null;this.reason='';this.win=-1;
    if(this.practice){this.parries=0;this.best=0;this.ai.wait=76;this.f[0].energy=100;this.f[1].x=388;this.f[0].x=252}
@@ -101,6 +101,7 @@ class Duel{
      f.swing.fromRetreat=true;
      f.swing.wind=retreatWind
    }
+   if(this.rules)this.rules.wind(this,f,id,chain,f.swing);
    if(id==='burst'){f.energy=0;this.send('super')}
    if(f.n===0){
      const a=this.ai;
@@ -216,6 +217,11 @@ class Duel{
    for(let b=f.buffer;b?.prior;b=b.prior){
      if(--b.prior.left<0)delete b.prior
    }
+   if(f.veil)f.veil--;
+   if(f.buffer?.action==='veil'&&f.energy>=50&&!f.swing&&f.state!=='dash'){
+     this.set(f,'dash');f.energy-=50;f.cd=43;f.travel=-1;f.push=0;f.veil=30;
+     f.buffer=null;g.combo=0;this.send('dash');return
+   }
    knockback(f);
    if(f.state==='hit'||f.state==='stun'){
      if(f.t<f.duration)return;
@@ -264,17 +270,18 @@ class Duel{
  }
  space(){
    let [a,b]=this.f;
-   a.x=clamp(a.x,68,512);b.x=clamp(b.x,128,rightWall);
+   const left=68+this.edge,right=rightWall-this.edge;
+   a.x=clamp(a.x,left,right-60);b.x=clamp(b.x,left+60,right);
    if(b.x-a.x<88){
      // A lunge ends on approach. Only an actual hit can launch the other fighter.
      const moving=f=>f.state==='dash'||f.state==='walk'||!!f.swing&&f.t<=f.swing.wind;
      let x=moving(a)&&!moving(b)?b.x-88:moving(b)&&!moving(a)?a.x:(a.x+b.x-88)/2;
-     a.x=clamp(x,68,484);b.x=a.x+88
+     a.x=clamp(x,left,right-88);b.x=a.x+88
    }
  }
  valid(f,g){
    const s=f.swing;if(!s||s.hit||f.t<s.wind||f.t>=s.wind+s.live)return false;
-   if(g.state==='dash'&&g.t>=2&&g.t<=8)return false;
+   if(g.state==='dash'&&(g.veil>=15||g.t>=2&&(g.t<=8||!g.n&&this.lamps?.id===3)))return false;
    return (g.x-f.x)*f.dir<=s.reach
  }
  contact(f,g){
@@ -282,11 +289,12 @@ class Duel{
    const move=f.state,strong=move==='crush'||move==='burst';
    let type='hit',damage=s.power,boost=0;
    const defense=g.state==='guard'&&!g.fresh&&g.t<8?'repeat':g.swing?'attack':g.state;
-   if(g.state==='guard'&&g.fresh&&g.t<8){
+   const pierce=this.lamps?.id===3&&!f.n&&this.clock-this.lamps.dash<=60;
+   if(!pierce&&g.state==='guard'&&g.fresh&&g.t<8){
      type='parry';damage=0;g.energy+=36;g.perfect++;g.grit=Math.min(100,g.grit+18);
      if(!g.n){this.parries++;this.ai.loop=0}
      this.set(f,'stun');f.duration=30;f.buffer=null;f.push=-f.dir*18;g.fresh=false
-   }else if(g.state==='guard'&&g.grit>s.posture){
+   }else if(!pierce&&g.state==='guard'&&g.grit>s.posture){
      type='guard';damage=strong?3:0;g.grit-=s.posture;g.cool=60;g.blocks++;
      if(!g.n)this.ai.loop=0;
      g.energy+=10;g.push=f.dir*(strong?21:6);g.brace=6;
@@ -300,9 +308,20 @@ class Duel{
    }
    const gain=this.oni&&!f.n?(move==='crush'&&!f.chain?26:10):16;
    f.energy=clamp(f.energy+(move==='burst'?0:s.land?gain:5),0,100);g.energy=clamp(g.energy,0,100)
-   g.hp=Math.max(0,g.hp-damage);
+   g.hp-=damage;
    this.freeze=type==='parry'?8:type==='guard'?3:s.stop;
    const ev={type,move,strong,damage,x:g.x-f.dir*(type==="guard"||type==="parry"?34:16),y:-63,n:f.n,combo:s.land?f.combo:0,at:this.clock};
+   if(this.rules){
+     this.rules.contact(this,ev,f,g);
+     // A close call on the first frame of guard pays back half a rescue.
+     // No random damage or changes to the timing of the next attack.
+     if(f.n&&type==='parry'&&g.t===0){
+       ev.precise=true;g.energy=Math.min(100,g.energy+14);
+       if(g.hp<=40){this.clutch=50;g.energy=Math.min(100,g.energy+25)}
+     }
+   }
+   if(this.lamps)this.lamps.contact(this,ev,f);
+   g.hp=Math.max(0,g.hp);
    if(this.practice==='lesson'){
      ev.defense=defense;
      // Only reward a confirmed hit in the opening created by the parry.
@@ -339,6 +358,8 @@ class Duel{
    }
    if(this.phase!=='fight')return;
    this.clock++;
+   if(this.clutch)this.clutch--;
+   if(!this.practice)this.edge=clamp((this.clock-1800)/16,0,170);
    let cmd;
    if(this.pilot){
      const orders=this.pilot(this.clock,a,b);
@@ -379,6 +400,7 @@ class Duel{
      return
    }
    if(!a.hp||!b.hp)this.finish(a.hp?0:1,'击倒');
+   else if(this.lamps&&this.clock>=5940)this.finish(1,'灯尽');
    else if(this.clock>=5940){
      if(a.hp===b.hp)this.extra=true;
      else this.finish(a.hp>b.hp?0:1,this.extra?'决胜一击':'判定')

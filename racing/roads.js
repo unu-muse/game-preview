@@ -36,11 +36,26 @@ function buildRoad(route,id){
  }
  pts.forEach((a,i)=>a.a=Math.atan2(at(i+2).y-at(i-2).y,at(i+2).x-at(i-2).x));
  pts.forEach((a,i)=>a.k=angle(at(i+18).a-at(i-18).a)/(36*ds));
+ return roadModel(route,id,pts,len)
+}
+function roadModel(route,id,pts,len){
+ const n=pts.length,ds=len/n,at=i=>pts[(n+i%n)%n];
  function point(s,d=0){
   const f=s/ds,i=Math.floor(f),t=f-i,b=at(i),c=at(i+1),a=b.a+angle(c.a-b.a)*t;
   return {x:mix(b.x,c.x,t)-Math.sin(a)*d,y:mix(b.y,c.y,t)+Math.cos(a)*d,a,k:mix(b.k,c.k,t)}
  }
- const ice=s=>{let u=((s/len)%1+1)%1;return id===3&&((u>.176&&u<.311)||(u>.498&&u<.695)||(u>.80&&u<.932))};
+ const iceBands=route.iceBands||(id===3?[[.176,.311],[.498,.695],[.80,.932]]:[]);
+ const ice=s=>{
+  if(!iceBands.length)return false;
+  const u=((s/len)%1+1)%1;
+  for(const [start,end] of iceBands)if(u>start&&u<end)return true;
+  return false
+ };
+ // Prepare the inset once, with its end points at the physical transitions.
+ const iceLines=iceBands.map(([a,b])=>{
+  const n=Math.ceil((b-a)*len/50);
+  return Array.from({length:n+1},(_,i)=>point(mix(a,b,i/n)*len))
+ });
  // Derive one stable call for the whole corner, even when the curvature
  // dips briefly or the driver loses speed at the apex.
  const bends=[];
@@ -64,14 +79,15 @@ function buildRoad(route,id){
   }
   return nearest
  }
+ const signExit=70;
  function corner(s,velocity){
   const position=s%len,look=clamp(velocity*.73,130,294);
-  return corners.find(b=>position+look>=b.start&&position+70<=b.end);
+  return corners.find(b=>position+look>=b.start&&position+signExit<=b.end);
  }
  function callout(s,velocity,b=corner(s,velocity)){
   return b?(b.dir<0?'左':'右')+(b.peak>.0036?'急弯':'弯'):''
  }
- return {...route,pts,len,ds,id,point,ice,chargeBend,corner,callout};
+ return {...route,corners,pts,len,ds,id,point,ice,iceLines,chargeBend,corner,signExit,callout};
 }
 const roads=routes.map(buildRoad);
 if(typeof module!=='undefined')module.exports=roads;

@@ -43,16 +43,13 @@ function splitHUD(g,z,l,top){
   const col=i<n?deltaColor(sectorTime(g.sectors,i)-sectorTime(g.pace,i)):i===n?accent:'#526782';
   rect(x-19*z,top+37*z,38*z,4*z,col)
  }
+ // Use the target slot for a split. Keep the moving road, clock and
+ // live ghost gap visible even when a gate leads directly into a bend.
  if(n&&n<3&&g.elapsed-g.sectors[n-1]<2.4){
-  const v=centis(g.sectors[n-1])-centis(g.pace[n-1]);
-  const x=portrait?X:l,y=portrait?T+Math.max(sh*.245,157*z):top+100*z;
-  cut(x,y,portrait?226*z:129*z,(portrait?35:50)*z,nav,deltaColor(v),1.7*z);
-  if(portrait)label('S'+n+'  累计比'+against(g)+deltaText(v),x,y,16*z,deltaColor(v),211*z);
-  else{
-   label('S'+n+'  累计比'+against(g),x,y-11*z,Math.max(12,14*z),white,117*z);
-   label(deltaText(v),x,y+10*z,Math.max(13,16*z),deltaColor(v),118*z)
-  }
- }
+  const diff=centis(g.sectors[n-1])-centis(g.pace[n-1]);
+  label('S'+n+'  累计比'+against(g),l,top-17*z,Math.max(11,14*z),milk,110*z);
+  label(deltaText(diff),l,top,z*17,deltaColor(diff),108*z)
+ }else label('目标  '+g.track.limit+' 秒',l,top-7*z,18*z,accent,105*z)
 }
 // Store the fixed-step pose, lens and actual control input. Seeking never advances the race.
 // Only the current time trial keeps this data. Best ghosts use the separate compact recording.
@@ -72,7 +69,9 @@ function replayState(t){
  // Every step except the interpolated finish is exactly 1/120 second.
  const lo=t>=race.elapsed?tape.length-1:Math.min(tape.length-2,Math.floor(t*120+1e-7));
  const a=tape[lo],b=tape[lo+1]||a,w=clamp((t-a.t)/(b.t-a.t||1),0,1),at=k=>mix(a[k],b[k],w);
- return {player:{s:at('s'),d:at('d'),yaw:at('yaw'),v:at('v'),skin:0},elapsed:t,track:race.track,
+ // The dashboard shows the last committed tick. Interpolating speed
+ // towards b would announce the next wall hit before it actually occurs.
+ return {player:{s:at('s'),d:at('d'),yaw:at('yaw'),v:a.v,skin:0},elapsed:t,track:race.track,
   view:{a:at('cam'),v:at('lens')},trial:true,id:race.id,steer:a.steer,hand:a.hand,step:lo,
   wallSide:a.wallSide,charging:a.charging,spent:a.spent,skid:a.skid,slip:a.slip,turbo:a.turbo,impact:a.impact,iced:a.iced,count:0,rivals:[]}
 }
@@ -83,8 +82,10 @@ function rebuildEffects(g){
   if(f.skid&&age<=2.2)rubber(f,i,f.t,age)
  }
  for(const f of incidents){
+  // Use the same tick boundary as replayState. Repeated additions of
+  // 1/60 and 1/120 can put the same instant on opposite sides of zero.
   const age=g.elapsed-f.t;
-  if(f.hit&&age>=0&&age<.4)scatter(f,'hit',age)
+  if(f.hit&&f.t<=tape[g.step].t&&age<.4)scatter(f,'hit',Math.max(0,age))
  }
 }
 function watch(i){

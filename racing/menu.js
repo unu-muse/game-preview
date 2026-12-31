@@ -56,9 +56,16 @@ function toggle(id,x,y,r){
  dot(x,y+off,r,nav,milk,r*.073);icon(id,x,y+off,r*.92/20,milk);
 }
 function mapLine(track,x,y,s,size,col,off=0){
+ if(track.tour)s*=1500/track.radius;
  const convert=p=>[x+(p.x-2048)*s/3000,y+(p.y-2048)*s/3000+off];
  const v=[];for(let i=0;i<track.pts.length;i+=11)v.push(convert(track.pts[i]));
- line(v,col,size,true);return convert
+ line(v,col,size,true);
+ if(!off)for(const pts of track.iceLines){
+  const path=pts.map(convert);
+  line(path,'#207ccd',size*1.68);
+  line(path,'#bafaff',size*.82)
+ }
+ return convert
 }
 function wallpaper(){
  
@@ -116,12 +123,12 @@ function home(){
   const tile=v?352:384;
   cut(2,6,tile+4,251,nav,nav,3,17);
   cut(0,0,tile,250,nav,milk,2,16);
-  const mw=tile/2-10;
-  for(let i=0;i<2;i++){
-   const a=!!i===trial,mx=(i?1:-1)*(mw+2)*.5;
-   hit(i?'trial':'race',mx,-96,mw,52);
-   cut(mx,-96,mw,49,a?verm:blue,null,0,8);
-   label(i?'计时挑战':'双圈竞速',mx,-96,20,a?white:'#c4ceda')
+  const mw=(tile-20)/3;
+  for(let i=0;i<3;i++){
+   const a=i<2&&!!i===trial,mx=(i-1)*(mw+3);
+   hit(i===2?'tour':i?'trial':'race',mx,-96,mw,52);
+   cut(mx,-96,mw,49,a?verm:i===2?milk:blue,null,0,8);
+   label(i===2?'远征杯':i?'计时挑战':'双圈竞速',mx,-96,19,i===2?nav:a?white:'#dce9f2',mw-10)
   }
   const ax=tile*.5-31;
   for(let i of [-1,1]){
@@ -129,7 +136,7 @@ function home(){
    hit(key,ax*i,-4,55,76);arrow(ax*i,-5,i*10,held(key)?aqua:milk)
   }
   mapLine(t,-84,-12,61,7,'#060e20',3);
-  const pos=mapLine(t,-84,-12,61,4,aqua);
+  const pos=mapLine(t,-84,-12,61,4,t.iceLines.length?'#a7bac9':aqua);
   dot(...pos(t.pts[0]),5,verm,white,1.6);
   label('0'+(pick+1)+'   '+t.en,37,-43,13,aqua,152);
   label(t.name,37,-17,26,milk,146);
@@ -146,7 +153,7 @@ function transformHits(j,x,y,z){
  for(let b of buttons.slice(j)){b.x=x+b.x*z;b.y=y+b.y*z;b.w=Math.max(44,b.w*z);b.h=Math.max(44,b.h*z);
   b.x=clamp(b.x,L+b.w*.5,R-b.w*.5);b.y=clamp(b.y,T+b.h*.5,B-b.h*.5)}
 }
-const desc=[['自动油门','转向累计 1.2 秒，松手或换向才计成绩'],['入弯甩尾','见「可漂移」同时按方向和漂移'],['出弯加速','过白线松漂移，每弯一次，冰上只转向'],['挑战影子','计时赛后看回放，再战追青色最佳影子']];
+const desc=[['自动油门 · 时速过 '+steerSpeed*.4+' 计转向',null],['入弯甩尾','见「可漂移」同时按方向和漂移'],['出弯加速','过白线松漂移，每弯一次，冰上只转向'],['挑战影子','计时赛后看回放，再战追青色最佳影子']];
 // Short landscape screens and narrow detail insets need full-sized targets.
 // Keep buttons in CSS pixels instead of compressing the tall cards.
 function shortPanel(title,garage,pause,result){
@@ -180,7 +187,7 @@ function shortPanel(title,garage,pause,result){
    label(race.track.name+'   +'+race.prize+' 赛币',X,top+38+.82*space,16,accent,w-16)
   }else{
    label(race.track.name,X,top+38+space*.32,18,aqua,w-16);
-   label(race.engaged?'左右转向 · 入弯按漂移，出弯松开':'车速过 34 后转向满 1.2 秒，松手或换向',X,top+38+space*.72,14,milk,w-16)
+   label(race.engaged?'左右转向 · 入弯按漂移，出弯松开':steerRule(trial),X,top+38+space*.72,14,milk,w-16)
   }
   button('menu','选赛道',X-(col+8)/2,row-50,col,44,0,16);
   button(result?'garage':'again',result?'改装':'重开',X+(col+8)/2,row-50,col,44,0,16);
@@ -196,7 +203,7 @@ function shortPanel(title,garage,pause,result){
  for(let i=0;i<4;i++){
   const cy=top+40+step*(i+.5);
   label('0'+(i+1),left+22,cy,14,accent);
-  label(desc[i][1],X+13,cy,14,milk,w-47)
+  label(i?desc[i][1]:steerRule(trial),X+13,cy,14,milk,w-47)
  }
  label('A / D 转向   空格漂移   Esc 暂停',X,top+40+4.5*step,13,aqua,w-16);
  button('back','知道了',X,row,w-22,44,1,17)
@@ -242,15 +249,17 @@ function panel(){
   button('menu','选赛道',-83,106,150,47);button('garage','改装',83,106,150,47);
   button('again','再跑一次',0,181,316,52,1,22)
  }else if(pause){
-  label(roads[pick].name+'   /   '+timeText(race.elapsed),0,-71,19,aqua);
-  label(race.engaged?'左右转向  ·  入弯按漂移，出弯松开':'车速过 34 后转向满 1.2 秒，松手或换向',0,-30,16);
+  label(race.track.name+'   /   '+timeText(race.elapsed),0,-71,19,aqua);
+  label(race.engaged?'左右转向  ·  入弯按漂移，出弯松开':steerRule(trial),0,-30,16);
   button('resume','继续比赛',0,14,309,55,1,22);
   button('menu','选赛道',-82,85,143,49);button('again','重开',82,85,143,49);
   button('mute',silent?'声音已关':'声音已开',0,157,146,43,0,15)
  }else{
   for(let i=0;i<desc.length;i++){
    const y=-120+i*62;label('0'+(i+1),-134,y,25,accent);
-   label(desc[i][0],12,y-12,19,aqua);label(desc[i][1],12,y+14,15,white,276)
+   label(desc[i][0],12,y-12,19,aqua);
+   const guide=i?desc[i][1]:'累计 '+requiredSteer+' 秒，'+finalStage(trial)+'转向后松手或换向';
+   label(guide,12,y+14,15,white,276)
   }
   label('键盘   A / D 转向    空格漂移    Esc 暂停',0,119,14,milk,330);
   button('back','知道了',0,176,305,55,1,22)

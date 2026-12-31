@@ -108,7 +108,7 @@ function plan(mode,index,carry=null){
  function setup(m){
    const [a,b]=m.f;
    a.x=320-gap/2;b.x=320+gap/2;
-   m.oni=mode===3;
+   m.oni=mode===3;m.survival=mode===2;
    b.capacity=Math.max(150,hp);
    a.scar=a.hp=health;b.scar=b.hp=hp;
    a.energy=charge;b.energy=enemy;a.grit=grit;

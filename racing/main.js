@@ -1,6 +1,7 @@
 'use strict';
 const cv=document.getElementById('pit'),c=cv.getContext('2d'),dyHost=window.dy;
-const signalReady=dyHost&&dyHost.deferFeedReady?dyHost.deferFeedReady():null;
+const dy=dyHost;
+const signalReady=dy&&typeof dy.deferFeedReady==='function'?dy.deferFeedReady():null;
 const sound=makeSound(src=>{
  if(dyHost&&dyHost.createInnerAudioContext){const a=dyHost.createInnerAudioContext();a.src=src;return a}
  return typeof Audio==='function'?new Audio(src):null;
@@ -9,6 +10,7 @@ const reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: red
 const nav='#101c34',blue='#213856',milk='#fff6da',white='#fffefd',accent='#ffcf38',verm='#ff512d',aqua='#64f5dd';
 const colors=[milk,'#ffbb1c','#28efdb','#ff4477'];
 const plate=['art/route0.jpg','art/route1.jpg','art/route2.jpg','art/route3.jpg'];
+const ground=['art/wild0.jpg','art/wild1.jpg','art/wild2.jpg','art/wild3.jpg'];
 const images={},core={bay:'art/bay.jpg',hero:'art/coupe.png',title:'art/letter.png',cars:'art/racers.png'};
 let W,H,D,L,T,B,R,X,Y,sw,sh,u,portrait,unit,layoutData,ready=false,hidden=false,feed=!!dyHost;
 let scene='menu',pick=0,trial=false,course=-1,loading=-1,error='',race=null,silent=false;
@@ -16,7 +18,7 @@ let stamp=0,bank=0,clock=0,pop=0,notice='',until=0,recordSet=false;
 let keyboard=false;
 let buttons=[],touches={},keys={},trails=[],sparks=[],startSignal='',ttl=0,cam=null,garageFrom='menu';
 const held=id=>Object.values(keys).includes(id)||Object.values(touches).some(p=>p.action===id);
-const profile={splits:[null,null,null,null],up:[0,0,0],cash:90,best:[0,0,0,0],wins:[false,false,false,false],replays:[null,null,null,null]};
+const profile={points:Array(512).fill(0),last:-1,splits:[null,null,null,null],up:[0,0,0],cash:90,best:[0,0,0,0],wins:[false,false,false,false],replays:[null,null,null,null]};
 let saveState='本次有效',storeDB=null,saveReady=false,loadingSave=false,dirty=false,writing=false,saveAt=0;
 // A delayed garage quote must never be accepted at another price. Invalidate
 // only the garage controls, leaving a driver and any held steering untouched.
@@ -43,7 +45,7 @@ function loadProgress(data){
    if(up[i]!==level||cash<cost[level]){skipped=true;continue}
    up[i]++;cash-=cost[level]
   }
-  profile.cash=cash;profile.up=up;
+  profile.cash=cash;profile.up=up;mergeTour(q);
   for(let i=0;i<4;i++){
    if(q.wins[i])profile.wins[i]=true;
    if(q.best[i]&&(!profile.best[i]||q.best[i]<profile.best[i])){
@@ -122,10 +124,11 @@ function loadAsset(k,file,index){
 function essentials(){
  error='';for(const k in core)if(!images[k])loadAsset(k,core[k])
 }
+function plateId(){return pick+(tour.active?4:0)}
 function loadCourse(){
  error='';
- if(course===pick||loading===pick)return;
- images.road=null;course=-1;loading=pick;loadAsset('road',plate[pick],pick)
+ if(course===plateId()||loading===plateId())return;
+ images.road=null;course=-1;loading=plateId();loadAsset('road',(tour.active?ground:plate)[pick],loading)
 }
 function release(){keys={};touches={};buttons=[]}
 function layout(){
@@ -173,14 +176,15 @@ function pause(){
  sound.stop();release();stamp=0
 }
 function visibility(v){
- hidden=v;if(v)pause();else {stamp=0;if(!feed&&['menu','help','garage'].includes(scene))sound.scene(-1);initSave()}
+ hidden=v;if(v)pause();else {stamp=0;if(!feed&&['menu','tour','help','garage'].includes(scene))sound.scene(-1);initSave()}
 }
 function eventSound(type){
  if(type==='split')return;
  if(type==='win'||type==='lose'){
   sound.stop();sound.fx(type);recordSet=false;
   profile.cash+=race.prize;
-  if(race.trial&&race.engaged){
+  if(race.tour)tourFinish(race);
+  else if(race.trial&&race.engaged){
    const prevBest=profile.best[pick];
    if(!prevBest||centis(race.elapsed)<centis(prevBest)){
     profile.best[pick]=race.elapsed;profile.splits[pick]=race.sectors.slice();recordSet=true;
@@ -198,12 +202,14 @@ function eventSound(type){
   race.strike=type;race.contactText=type==='hit'?'擦墙减速':'追尾减速'
  }
 }
-function startRace(){
+function startRace(quick=false){
+ if(tour.active&&!coursePreview)return;
  sound.stop();
- race=new Race(pick,trial,profile.up,eventSound);
+ race=new Race(pick,trial,profile.up,eventSound,tour.active?coursePreview:null,tour.active?tour.car:0);
+ if(quick){race.count=0;race.clock=360}
  tape=[];incidents=[];film=null;
  if(trial){paceOnGrid(race);follow(race,0);recordSample(race,0,false)}
- bank=0;cam=null;ttl=0;until=0;sparks=[];trails=[];loadCourse();page('run');sound.scene(pick);sound.fx('tick')
+ bank=0;cam=null;ttl=0;until=0;sparks=[];trails=[];loadCourse();page('run');sound.scene(pick);if(quick)eventSound('go');else sound.fx('tick')
 }
 function act(id){
  if(feed){if(id==='enter'&&dyHost.enterDetail)dyHost.enterDetail();return}
@@ -212,8 +218,10 @@ function act(id){
  if(scene==='review'){replayAct(id);sound.fx(id==='close'?'back':'tap');return}
  if(id==='review'&&scene==='result'&&trial){sound.stop();watch(0);sound.fx('tap');return}
  if(id==='pause'){pause();return}
- if(id==='resume'){if(course!==pick)loadCourse();page('run');sound.scene(pick);return}
- if(id==='go'||id==='again'){startRace();return}
+ if(id==='resume'){if(course!==plateId())loadCourse();page('run');sound.scene(pick);return}
+ if(tour.active&&id==='menu')id='tour';
+ if(tourAction(id))return;
+ if(id==='go'||id==='again'){startRace(id==='again');return}
  if(id==='garage'){sound.stop();garageFrom=scene;page('garage');sound.scene(-1)}
  else if(id==='back'){
   page(scene==='garage'?garageFrom:'menu');sound.scene(-1);sound.fx('back');until=0;return
@@ -277,6 +285,8 @@ window.addEventListener('keydown',e=>{
  if(scene==='run'&&cmd){keys[e.code||k]=cmd;return}
  if(!ready||!buttons.length)return;
  if(k==='m'){act('mute');return}
+ if(scene==='tour'){tourKeys(k);return}
+ if(scene==='run'&&race.tour&&k==='b'){act('collect');return}
  if(scene==='review'){
   if(k==='escape')act('close');
   if(k==='enter'||k===' ')act('play');
@@ -291,10 +301,12 @@ window.addEventListener('keydown',e=>{
  }else if(scene==='menu'){
   if(k==='enter'||k===' ')act('go');
   if(cmd==='left'||cmd==='right')act(cmd==='left'?'prev':'next');
+  if(k==='c')act('tour');
   if(k==='t')act(trial?'race':'trial');
   if(k==='g')act('garage');
   if(k==='h'||k==='?')act('help')
  }else if(scene==='result'){
+  if(k==='n'&&tour.active)act('continueCup');
   if(k==='v'&&trial)act('review');
   if(k==='enter'||k==='r')act('again');if(k==='g')act('garage');if(k==='escape')act('menu')
  }else if(k==='escape')act('back');
@@ -302,7 +314,7 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>{delete keys[e.code||e.key.toLowerCase()]});
 window.addEventListener('blur',pause);
-window.addEventListener('focus',()=>{if(['menu','help','garage'].includes(scene)&&!feed&&!hidden)sound.scene(-1)});
+window.addEventListener('focus',()=>{if(['menu','tour','help','garage'].includes(scene)&&!feed&&!hidden)sound.scene(-1)});
 document.addEventListener('visibilitychange',()=>visibility(document.hidden));
 window.addEventListener('resize',layout);
 if(dyHost){
@@ -321,12 +333,13 @@ function loop(ms){
   clock+=dt;buttons=[];if(loadingSave&&clock>=readUntil)readFailed();persist();
   c.setTransform(D,0,0,D,0,0);c.lineJoin='round';c.lineCap='round';c.globalAlpha=1;
   if(!ready)ready=Object.keys(core).every(k=>images[k]);
-  if(!ready||(!feed&&scene==='run'&&course!==pick)){
+  if(!ready||(!feed&&scene==='run'&&course!==plateId())){
    rect(0,0,W,H,nav);
    label(error?'载入失败 · 点此重试':'正在驶入弯道…',X,Y,22*unit,milk,sw*.9);
    if(error)hit('retryLoad',X,Y,sw,sh)
   }else{
    if(feed||scene==='menu')home();
+   else if(scene==='tour')tourBoard();
    else if(scene==='help'||scene==='garage')panel();
    else if(scene==='review')showReplay(dt);
    else{
@@ -339,8 +352,8 @@ function loop(ms){
      }
      if(scene==='run')sound.drive(race.player.v/390,race.skid)
     }
-    if(course===pick)landscape(dt,betweenTicks(race,bank));else rect(0,0,W,H,nav);
-    if(scene==='run')hud();else panel()
+    if(course===plateId())landscape(dt,betweenTicks(race,bank));else rect(0,0,W,H,nav);
+    if(scene==='run')hud();else if(scene==='result'&&race.tour)podium();else panel()
    }
    if(!loop.signalled){loop.signalled=true;if(signalReady)signalReady()}
    if(clock<until&&!feed)toast()

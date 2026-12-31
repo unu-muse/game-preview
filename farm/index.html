@@ -101,6 +101,103 @@ function readyIn(g,req){
  }
  return -1
 }
+// Earliest delivery if this order gets the entire field. Keep all existing
+// plants, pick as soon as ripe, and sow freed beds between irrigations.
+// Every slip has at most two crops. For each quantity of the first, retain
+// the most units of the second that can fit in the same watering rounds.
+function orderWait(g,req){
+ const land=g.land.slice(0,6+g.lv[0]);
+ const kinds=names.map((_,k)=>k).filter(k=>req[k]>g.bag[k]);
+ if(!kinds.length)return 0;
+ const [a,b]=kinds;
+ const duration=(k,n)=>cycles(g,k)*n-(k===2?Math.floor(n/2):0);
+ const capacity=(k,t)=>k===2?Math.floor(t*2/3):Math.floor(t/cycles(g,k));
+ for(let turns=0;;turns++){
+  const need=req.map((n,k)=>n-g.bag[k]),slots=[];
+  for(const plant of land){
+   if(!plant){slots.push(turns);continue}
+   const {t,k,runner}=plant;
+   if(t>turns)continue;
+   need[k]-=yields[k];
+   const finish=t+Number(k===2&&!runner);
+   if(finish>turns)continue;
+   if(finish>t)need[k]--;
+   slots.push(turns-finish)
+  }
+  const left=k=>k===undefined?0:Math.max(0,Math.ceil(need[k]/yields[k]));
+  const first=left(a),second=left(b);
+  if(!first&&!second)return turns;
+  if(!first||!second){
+   if(slots.reduce((n,t)=>n+capacity(first?a:b,t),0)>=first+second)return turns;
+   continue
+  }
+  // Put an unmatched first strawberry harvest last on a bed, so the
+  // runner that stays behind does not block any earlier planting.
+  let best=Array(first+1).fill(-1);best[0]=0;
+  for(const t of slots){
+   for(let i=first;i>=0;i--){
+    if(best[i]<0)continue;
+    for(let j=Math.min(first-i,capacity(a,t));j>=0;j--){
+     best[i+j]=Math.max(best[i+j],best[i]+capacity(b,t-duration(a,j)))
+    }
+   }
+  }
+  if(best[first]>=second)return turns
+ }
+}
+// An estimate is useful only if following the advice can still achieve it.
+// Reserve the slow crop's last opening even if carrots come first on the slip.
+function sowingStep(g,req,turns){
+ const plan=supply(g,req);
+ if(!turns||!plan.empty.length)return null;
+ // With just one opening left, give a crop that must start this round
+ // first refusal. The player might irrigate before clearing a second bed.
+ const kinds=[0,1,2,3];
+ if(plan.empty.length===1)kinds.sort((a,b)=>Number(cycles(g,b)===turns)-Number(cycles(g,a)===turns));
+ for(const k of kinds){
+  let missing=req[k]-g.bag[k]-plan.field[k];
+  if(k===2)missing-=g.land.filter(b=>b&&b.k===2&&!b.runner&&b.t<turns).length;
+  if(missing<=0)continue;
+  const copy={...g,land:g.land.slice()};
+  let count=0;
+  for(const pos of plan.empty){
+   copy.land[pos]={k,t:cycles(g,k)};
+   if(orderWait(copy,req)>turns)break;
+   count++;
+   missing-=k===2&&turns>2?2:yields[k];
+   if(missing<=0)break
+  }
+  if(count)return {k,count}
+ }
+ return null
+}
+// Compare the pinned order with the same field watered right now. Do
+// this on copies: moving off the button must leave even the save intact.
+function irrigationRisk(g,i,turns,step){
+ if(!canWater(g)||turns>g.water||!turns)return null;
+ if(turns<g.water&&!(i===2&&turns===g.water-1))return null;
+ const req=orders(g.day)[i].req;
+ const wet={...g,land:g.land.map(b=>b&&{...b})};
+ waterAll(wet);
+ if(orderWait(wet,req)<turns)return null;
+ const bonus=turns<g.water;
+ if(step)return {bonus,step};
+ // A full field can hide a sowing deadline. Prefer a useful harvest,
+ // then any ripe crop that actually opens a bed for the missing seed.
+ const ripeBeds=g.land.flatMap((b,j)=>ripe(b)?[j]:[]);
+ const needed=j=>req[g.land[j].k]>g.bag[g.land[j].k];
+ ripeBeds.sort((a,b)=>Number(needed(b))-Number(needed(a)));
+ for(const pick of ripeBeds){
+  const copy={...g,land:g.land.slice(),bag:g.bag.slice()};
+  till(copy,pick);
+  if(copy.land[pick])continue;
+  const next=sowingStep(copy,req,turns);
+  if(next)return {bonus,pick,step:next}
+ }
+ // A ripe first strawberry crop must be picked to start the runner.
+ const pick=ripeBeds.find(j=>g.land[j].k===2&&!g.land[j].runner);
+ return {bonus,pick}
+}
 function earlyToday(g){
  if(!earlyOpen(g))return '';
  const i=earlyOrder(g.day);
@@ -356,8 +453,8 @@ const files=['assets/valley0.png','assets/valley1.png','assets/valley2.png','ass
 let feed=!!host,hidden=false,reportReady=host&&host.deferFeedReady?host.deferFeedReady():null;
 let safe=null,W,H,dpr,U,L,T,w,h,vertical,X,Y,dx,dy,dayCards=[],plots=[],dock=[],hot=[];
 let g=fresh(),now=0,anim=0,prev=null,fx=[],pressed=null,hover='',hint='',expires=0;
-let modal='',target=-1,selectedOrder=-1,waterAt=-10,postedAt=-10;
-let wetBeds=[],letters=[],forecastAt=-10;
+let modal='',target=-1,selectedOrder=-1,postedAt=-10;
+let wetBeds=[],letters=[];
 function resetEffects(){
  fx=[];wetBeds=[];letters=[]
 }
@@ -462,7 +559,7 @@ function courier(unit,hop){
  // Split on a whole source pixel in the gutter, keeping both anchors fixed.
  const split=Math.round(398*tile/600),cut=split*300/tile;
  c.drawImage(farm,left+split,row,tile-split,height,cut-13,0,300-cut,200);
- c.drawImage(farm,left,row,split,height,20,-21*hop,cut,200)
+ c.drawImage(farm,left,row,split,height,20,-12*hop,cut,200)
 }
 function bind(id,x,y,a,b){hot.push({id,x,y,w:a,h:b})}
 function on(id){
@@ -473,25 +570,29 @@ function on(id){
 // The receipt stays on the order. The letter banks over the roof and
 // slips into the box without flying across the caption or the crops.
 function receiveLetters(x,y){
- const flight=.66;
+ const flight=.66,bounce=.56;
  let hop=0,glint=0;
- letters=letters.filter(v=>now-v.time<flight+.36);
+ letters=letters.filter(v=>now-v.time<flight+bounce);
  for(const letter of letters){
   const age=now-letter.time,landed=age-flight;
   if(landed>=0){
-   // Preserve the previous jump if another delivery arrives in midair.
-   const t=clamp01(landed/.34);
-   hop=Math.max(hop,4*t*(1-t));
-   glint=Math.max(glint,Math.sin(Math.PI*landed/.36));
+   // Ease into the landing. Overlapping arrivals add only the remaining
+   // headroom, so a second letter cannot snap the courier to a new pose.
+   const t=clamp01(landed/bounce);
+   const lift=16*t*t*(1-t)*(1-t);
+   hop+=(1-hop)*lift;
+   glint+=(1-glint)*smooth(t/.31)*(1-smooth((t-.31)/.69));
    continue
   }
-  const t=age/flight,f=smooth(t);
+  // The letter is already airborne as it fades in. Slow down along the
+  // arc to avoid racing down the roof in the middle of the flight.
+  const t=age/flight,f=t*(1.45-.45*t);
   const reach=60+letter.lane*25;
   const lift=Math.min(90,y-(vertical?84:94));
   const dx=reach*(1-f),dy=lift*(1-f)*(.68+1.12*f);
   c.save();
   c.globalAlpha=smooth(t/.19)*(1-smooth((t-.82)/.18));
-  rot(x+dx,y-dy,.38*Math.cos(Math.PI*t),()=>token(15,0,0,34-19*f));
+  rot(x+dx,y-dy,.38*Math.cos(Math.PI*f),()=>token(15,0,0,34-19*f));
   c.restore()
  }
  return {hop,glint}
@@ -546,7 +647,11 @@ function scenery(){
  c.save();c.translate(136,185);c.scale(1,.14);
  dot(0,0,68-11*hop,'rgba(40,61,29,.4)');c.restore();
  courier(unit,hop);
- if(glint>0)token(23,222,81-22*glint,32*glint+1);
+ if(glint>0){
+  c.save();c.globalAlpha=glint;
+  token(23,222,64,24+11*glint);
+  c.restore()
+ }
  c.restore();
  if(g.lv[3]&&!feed){
   const tx=bx+(vertical?1:9),v=edge-20;
@@ -566,26 +671,69 @@ function scenery(){
 }
 function clamp01(t){return Math.max(0,Math.min(1,t))}
 function smooth(t){t=clamp01(t);return t*t*(3-2*t)}
-function drawSprout(k,turns,x,y,a,d,rise,unfold,alpha){
- const z=(.94-.066*turns+.017*rise)*(.89+.11*unfold);
+function sproutSize(turns){return .94-.066*turns}
+function drawSprout(k,size,x,y,a,d,unfold,alpha){
+ const z=size*(.89+.11*unfold);
  c.save();
  c.globalAlpha=alpha*(.43+.57*unfold);
  art(k?11+k:6,x,y+d*(.027-.06*z),a*z,d*z);
  c.restore()
 }
+function forecastStrength(){
+ return low?1:smooth((now-pressed.since-.14)/.105)
+}
+// Each bed finishes its own growth. A second watering retargets the
+// seedling from the size already on screen and leaves ripe crops alone.
+function growth(bed,turns){
+ const size=sproutSize(turns);
+ if(!bed)return {size,grow:1,rise:0};
+ const age=now-bed.start;
+ const grow=smooth(age/.255);
+ const rise=Math.sin(Math.PI*clamp01(age/.31));
+ return {size:bed.from+(size-bed.from)*grow+.017*rise,grow,rise}
+}
+const dropSeconds=.38;
+function irrigate(turns,outline){
+ if(low)return;
+ turns.forEach((left,i)=>{
+  if(!left)return;
+  const previous=wetBeds[i],shown=growth(previous,left);
+  // Decide before applying the row delay. Taps inside one quarter
+  // second share a shower. A later tap leaves the last bead to land.
+  const together=previous&&now-previous.shower<.25-1e-6;
+  const shower=together?previous.shower:now;
+  const drop=shower+.025*Math.floor(i/3)+.012*(i%3);
+  const tail=together?previous.tail:previous&&previous.drop;
+  wetBeds[i]={start:now,from:shown.size,shower,drop,tail,outline:left===1?outline:0}
+ })
+}
+function drizzle(i,start,x,y,a,d){
+ if(start==null)return;
+ const t=(now-start)/dropSeconds;
+ if(t<=0||t>=1)return;
+ // One bead runs down the outside of the leaf and soaks into the soil.
+ const side=i%2?1:-1;
+ c.save();
+ c.globalAlpha=.8*smooth(t/.31)*(1-smooth((t-.45)/.55));
+ token(14,x+side*a*(.385-.025*t),y-d*(.28-.295*t*t),15);
+ c.restore()
+}
 function field(){
- const waterAge=now-waterAt,preview=heldPlan(),forecast=wateringPreview();
- const fadeIn=forecast&&!low?smooth((now-pressed.since-.14)/.105):1;
+ const preview=heldPlan(),forecast=wateringPreview();
+ const fadeIn=forecast?forecastStrength():0;
  const order=selectedOrder>=0&&orders(g.day)[selectedOrder];
+ const risk=order&&!feed&&waterRisk(selectedOrder);
  for(let i=0;i<9;i++){
   const b=g.land[i],{x,y}=plots[i],locked=i>=6+g.lv[0],id='plot'+i;
   const a=dx*.98,d=dy*.96;
+  const pickFirst=risk&&risk.pick===i;
   const markedBed=preview&&preview.ids.includes(id);
   const active=markedBed||on(id)&&!repeatPick(id);
   // Gold marks only the plants which would ripen with this irrigation.
   // The preview has no effect on the actual crop or its water counter.
-  const mature=forecast&&b&&b.t===1?fadeIn:!low&&wetBeds[i]&&wetBeds[i].t===1&&now-forecastAt<.25?
-   1-smooth((now-forecastAt)/.25):0;
+  const bed=wetBeds[i];
+  const mature=b&&b.t===1?fadeIn:bed&&bed.outline?
+   bed.outline*(1-smooth((now-bed.start)/.25)):0;
   const trail=fx.find(q=>q.showTrail&&q.x===x&&q.y===y&&now-q.time<.19);
   const glow=active?1:trail?1-smooth((now-trail.time)/.19):0;
   const wanted=order&&b&&order.req[b.k]>g.bag[b.k];
@@ -601,7 +749,7 @@ function field(){
    if(active){
     // Preview the same plant, scale and root that appear on release.
     const crop=markedBed?preview.k:g.seed;
-    drawSprout(crop,cycles(g,crop),x,y,a,d,0,0,1)
+    drawSprout(crop,sproutSize(cycles(g,crop)),x,y,a,d,0,1)
    }
    else{
     // Let the lifted crop clear the furrow before revealing the sow icon.
@@ -612,16 +760,12 @@ function field(){
     line([[x-7,y-3],[x+7,y-3]],ivory,3);line([[x,y-10],[x,y+4]],ivory,3);c.restore()
    }
   }else{
-   const old=wetBeds[i];
-   const wet=low||!old?1:waterAge-.018*(i%3+Math.floor(i/3));
-   const grow=smooth((wet-.032)/.26);
-   const rise=Math.sin(Math.PI*clamp01((wet-.065)/.32));
+   const {size,grow,rise}=growth(bed,b.t);
    if(b.t||grow<1){
-    const t=old&&grow<1?old.t+(b.t-old.t)*grow:b.t;
     const sprout=fx.find(q=>q.tag==='seed'&&q.x===x&&q.y===y);
     // The roots stay on the same furrow during planting and growth.
     const unfold=sprout?smooth((now-sprout.time)/.235):1;
-    drawSprout(b.k,t,x,y,a,d,rise,unfold,b.t?1:1-grow)
+    drawSprout(b.k,size,x,y,a,d,unfold,b.t?1:1-grow)
    }
    if(b.t===0){
     c.save();c.globalAlpha=grow;
@@ -630,31 +774,35 @@ function field(){
     const ht=Math.min(d*.956,a*.775)*scale;
     art(7+b.k,x,y+d*.425-ht*.48,a*.98*scale,ht);
     for(let j=0;j<2;j++){
+     // Let the droplet clear its leaf before the star comes out.
+     const sameSide=bed&&j===i%2;
+     c.globalAlpha=sameSide?grow*smooth((now-bed.drop-.30)/.14):grow;
      const f=Math.sin(anim*3.4+i+j*2.1);
      token(23,x+a*(j===0?-.36:.36),y-d*(j===0?.19:.31)-f*2,(j===0?19:14)+f*3)
     }
-    if(!feed&&i===0&&g.picked===0){
+    c.globalAlpha=grow;
+    if(!feed&&!pickFirst&&i===0&&g.picked===0){
      box(x,y+d*.29,63,23,11,'#fff0a3',cocoa);label('点收获',x,y+d*.29,14,cocoa,54)
     }
     c.restore()
    }
-   // Keep the last water badge rooted until the new crown is visible.
-   if(b.t||grow<1){
-    c.save();c.globalAlpha=b.t?1:1-smooth(wet/.235);
-    box(x,y+d*.255,68,24,12,ivory,cocoa,1.8);
-    token(b.k,x-20,y+d*.255,23);token(14,x+2,y+d*.255,16);label(b.t||1,x+18,y+d*.255,16,blue);
+   // The label must agree with the action a tap will perform, including
+   // the first frame when the fruit is still unfolding.
+   if(!pickFirst&&(b.t||grow<1)){
+    const by=y+d*.255;
+    c.save();
+    if(!b.t)c.globalAlpha=1-smooth((grow-.6)/.4);
+    box(x,by,68,24,12,b.t?ivory:'#e8ffa7',cocoa,1.8);
+    token(b.k,x-20,by,23);
+    if(b.t){
+     token(14,x+2,by,16);
+     label(b.t,x+18,by,16,blue)
+    }else label('可收',x+10,by,15,green,35);
     c.restore()
    }
-   if(wet>0&&wet<.415){
-    // Stagger two drops on the shoulders of the bed. Fade into the
-    // soil on contact so the high-contrast edge never crosses the fruit.
-    for(const side of [-1,1]){
-     const t=clamp01((wet-(side>0?.055:0))/.36);
-     if(!t||t===1)continue;
-     c.save();c.globalAlpha=.84*smooth(t/.27)*smooth((1-t)/.42);
-     token(14,x+side*a*(.35-.043*t),y-d*(.405-.47*t*t),15);
-     c.restore()
-    }
+   if(bed){
+    drizzle(i,bed.tail,x,y,a,d);
+    drizzle(i,bed.drop,x,y,a,d)
    }
   }
   if(mature&&!glow){
@@ -668,6 +816,11 @@ function field(){
    box(x,y,a*.958,d*.936,15,glow?'rgba(255,241,130,.14)':null,cocoa,5);
    box(x,y,a*.958,d*.936,15,null,glow?'#fffde4':b.t?'#95eeff':'#ffe052',3);
    c.restore()
+  }
+  if(pickFirst){
+   const by=y+d*.255;
+   box(x,by,60,24,12,'#ffda67',cocoa,1.8);
+   label('先收',x,by,15,cocoa,46)
   }
  }
 }
@@ -784,14 +937,14 @@ function miniNeed(k,n,x,y,pale=false){
 function dispatchBoard(plan,age){
  const p=vertical,{x,y}=dayCards[1],a=p?393:246,b=p?136:395;
  const top=y-b/2,day=g.day+1;
- // The paper, enamel and ink develop on separate beats. Keep the old
- // receipts stationary beneath the paper until they are completely covered.
+ // Develop the dark band and its white ink together. Otherwise the
+ // brief empty band reads as a dark flash between two pale frames.
  const interactive=age>=.43,ink=smooth((age-.275)/.15);
  c.globalAlpha=smooth((age-.16)/.20);
  box(x,y+5,a,b,15,'rgba(71,42,19,.28)');
  box(x,y,a,b,14,ivory,cocoa,2.6);
+ c.globalAlpha=smooth((age-.195)/.19);
  box(x,top+19,a-8,30,11,'#265f55');
- c.globalAlpha=ink;
  token(22,x-a/2+23,top+19,23);
  label('今日全部寄出',x-a/2+90,top+19,16,white,110);
  const weatherText='明日'+weatherName(day)+' · '+waterMax(g,day)+' 次水';
@@ -823,7 +976,7 @@ function dispatchBoard(plan,age){
   if(!p)box(tx+51,z,95,39,10,count?'#fff3a6':'#f8e6be');
   label(text,tx+(p?0:51),z+(p?16:0),17,count?cocoa:plan.beds[k]?'#7b261c':green,p?79:91)
  }
- c.globalAlpha=smooth((age-.30)/.13);
+ c.globalAlpha=smooth((age-.215)/.21);
  const spare=plan.empty.length;
  const gaps=earlyStock(g,day);
  const canPlant=spare>0&&plan.beds.some(Boolean);
@@ -869,6 +1022,8 @@ function postage(i,o){
  const {x,y,w:a,h:b}=dayCards[i],p=vertical;
  const done=g.sent[i],ready=canSend(g,i),id='order'+i;
  const left=x-a/2,top=y-b/2,express=o.express&&g.water>0;
+ const turns=done||!o.express?0:waterNeeded(i);
+ const short=turns>g.water,bonus=express&&turns<g.water;
  const early=i===earlyOrder(g.day),open=early&&earlyOpen(g),earned=early&&marked(g,season());
  let band=done?'#559b71':o.express?'#c4412d':'#307891';
  if(!done)bind(id,x,y,a,b);
@@ -886,7 +1041,7 @@ function postage(i,o){
  const rx=p?x+24:left+115;
  token(11,rx-19,cy,23);
  label('+'+o.coins,rx+11,cy+1,p?16:19,cocoa,p?38:52);
- if(!p){token(12,x+65,cy,24);label('×'+(done||1+Number(express)),x+90,cy+1,17,cocoa,36)}
+ if(!p){token(12,x+65,cy,24);label(short?'—':'×'+(done||1+Number(bonus)),x+90,cy+1,17,cocoa,36)}
  let kinds=[];o.req.forEach((n,k)=>{if(n)kinds.push(k)});
  for(let j=0;j<kinds.length;j++){
   const k=kinds[j];
@@ -902,7 +1057,8 @@ function postage(i,o){
   token(22,cx+17,cy+11,23)
  }else{
   let word=open?(ready?'早班寄出':earlyStock(g,g.day).some(Boolean)?'早班缺货':'先收再寄'):ready?'寄出':'备货';
-  if(o.express)word=express?(ready?'寄出 ×2':'加急 ×2'):word;
+  if(o.express&&short)word='差'+(turns-g.water)+'次水';
+  else if(express)word=ready?'寄出 ×2':bonus?'加急 ×2':'备货 ×1';
   if(ready){
    enamel(null,bx,by,bw,33,open?'gold':'mint',12);
    if(on(id))box(bx,by,bw-5,25,10,'rgba(93,48,20,.17)');
@@ -910,8 +1066,8 @@ function postage(i,o){
    label(word,bx+10,by,16,'#193e25',bw-34)
   }else{
    box(bx,by,bw,30,10,open?'#ffecae':express?'#ffd6af':'#d7eee4',open?'#aa5522':band,1.5);
-   if(open||express&&p)token(open?18:12,bx-bw*.34,by,21);
-   label(word,open||express&&p?bx+10:bx,by,15,open||express?'#952e1e':blue,bw-25)
+   if(open||express&&p||short)token(short?14:open?18:12,bx-bw*.34,by,21);
+   label(word,open||express&&p||short?bx+10:bx,by,15,open||express||short?'#952e1e':blue,bw-25)
   }
  }
 }
@@ -939,6 +1095,12 @@ function toolbar(){
   const z=enamel(end?'next':'water',x,y,a,b,end?g.water?'night':'gold':g.water?'sky':'stone',15);
   token(end?19:13,x,z-11,end?37:48);
   label(end?'收工':'浇水 '+g.water,x,z+22,p?16:19,end?(g.water?white:cocoa):blue,a-8)
+  if(!end&&waterRisk(selectedOrder)){
+   // Keep the warning inside the water key, away from the order above.
+   const tx=x+a/2-13,ty=z-b/2+14;
+   dot(tx,ty,11,'#ad3523',ivory,2);
+   label('!',tx,ty,17,white,12)
+  }
  }
 }
 // Only retain the shape of the outgoing paper. Old text, prices and touch
@@ -1179,9 +1341,24 @@ function holdHint(){
   const scope=earlyOrder(g.day+1)>=0?'全天':'';
   return scope+names[preview.k]+'预种 '+preview.ids.length+' 格 · 松手种，移开取消'
  }
- if(!wateringPreview())return '';
+ // A quick tap needs the consequence on its first visible frame. The
+ // longer hold still previews the beds that will mature.
+ if(!pressed||pressed.id!=='water'||hover!=='water'||!canWater(g))return '';
  if(earlyOpen(g)&&!earlyStock(g,g.day).some(Boolean))return '浇水会错过早班 · 移开取消';
- if(g.water===1&&!g.sent[2])return '最后一次水 · 用完加急单不翻倍';
+ if(selectedOrder>=0&&waterNeeded(selectedOrder)>g.water)return waterShortage(selectedOrder);
+ const risk=waterRisk(selectedOrder);
+ if(risk){
+  const first=risk.pick!=null?'先收'+names[g.land[risk.pick].k]:
+   !risk.step?'先收菜':risk.step.k!==g.seed?'点订单换种':
+   '先种'+names[risk.step.k]+' '+risk.step.count+' 格';
+  return (risk.bonus?'会少一票':'水会不够')+' · 移开取消，'+first
+ }
+ if(g.water===1&&!g.sent[2]&&!waterNeeded(2))return '最后一次水 · 用完加急单不翻倍';
+ if(!wateringPreview())return '';
+ if(selectedOrder>=0&&nextSowing(selectedOrder)){
+  const step=nextSowing(selectedOrder);
+  return '先种'+names[step.k]+' '+step.count+' 格再浇 · 移开取消'
+ }
  const ready=g.land.filter(b=>b&&b.t===1).length;
  return ready?'金框 '+ready+' 格将成熟 · 移开取消':'全田长一轮，本次还不会熟'
 }
@@ -1233,6 +1410,21 @@ function drawFeed(){
 'use strict';
 let saveNote='本次会话有效',touched=false,synced=false,busy=false,pending='',savedTime=-10,reading=false;
 
+// Predictions change with the farm, never with the animation clock.
+let waits=[],steps=[],risks=[];
+function waterRisk(i){
+ if(i<0||g.sent[i])return null;
+ if(risks[i]===undefined)risks[i]=irrigationRisk(g,i,waterNeeded(i),nextSowing(i));
+ return risks[i]
+}
+function nextSowing(i){
+ if(steps[i]===undefined)steps[i]=sowingStep(g,orders(g.day)[i].req,waterNeeded(i));
+ return steps[i]
+}
+function waterNeeded(i){
+ if(waits[i]===undefined)waits[i]=orderWait(g,orders(g.day)[i].req);
+ return waits[i]
+}
 function restore(){
  if(reading||synced||!host&&!window.browserFarm)return;
  function read(data){
@@ -1240,7 +1432,7 @@ function restore(){
    const f=JSON.parse(data);
    if(!f||!validate(f.g))throw Error('存档格式不符');
    if(!touched){
-    g=f.g;mute=!!f.mute;low=low||!!f.low;modal=g.ended?'end':'';
+    g=f.g;waits=[];steps=[];risks=[];mute=!!f.mute;low=low||!!f.low;modal=g.ended?'end':'';
     if(host)loadImages();
     audioSync();layout()
    }else if(host){
@@ -1280,7 +1472,7 @@ function commit(){
  }).catch(e=>{busy=false;console.warn('云档保存异常',e)})
 }
 function remember(){
- touched=true;pending=JSON.stringify({g,mute,low});commit()
+ waits=[];steps=[];risks=[];touched=true;pending=JSON.stringify({g,mute,low});commit()
 }
 function say(s,d=2.3){hint=s;expires=now+d}
 function trouble(s){
@@ -1295,26 +1487,41 @@ function show(mode,sound='open'){
  hot=[];unpress();panelUntil=0;modal=mode;modalTime=now;
  if(sound)chime(sound)
 }
+function waterShortage(i){
+ const turns=waterNeeded(i);
+ if(turns<=g.water)return '';
+ const short=turns-g.water;
+ const water=[1,4].filter(k=>available(g,k)&&cost(g,k)).map(k=>cost(g,k)).sort((a,b)=>a-b);
+ const extra=short<=water.length&&water.slice(0,short).reduce((n,q)=>n+q,0)<=g.coins;
+ const other=g.sent.findIndex((sent,j)=>j!==i&&!sent&&waterNeeded(j)<=g.water);
+ const tip=extra?'工坊可补水':other<0?'':['左','中','右'][other]+'单来得及';
+ return '需浇 '+turns+' 次，剩 '+g.water+' 次'+(tip?' · '+tip:'')
+}
 function shortage(i){
- const o=orders(g.day)[i],plan=supply(g,o.req);
- if(i===earlyOrder(g.day)&&earlyOpen(g)){
-  if(readyIn(g,o.req)>=0)return earlyToday(g);
-  const k=plan.beds.findIndex(Boolean);
-  if(k>=0&&plan.empty.length)return '现货不够赶早班 · 先种'+names[k]+' '+plan.beds[k]+' 格'
- }
+ const warning=waterShortage(i);
+ if(warning)return warning;
+ const advice=stockAdvice(i);
+ if(i!==2||!g.water||advice.includes('换种'))return advice;
+ return advice+(waterNeeded(i)===g.water?' · 水用尽得1票':' · 留水得双票')
+}
+function stockAdvice(i){
+ const o=orders(g.day)[i],early=i===earlyOrder(g.day)&&earlyOpen(g);
+ if(early&&readyIn(g,o.req)>=0)return earlyToday(g);
  if(canSend(g,i))return '备齐了！点亮起的订单寄出';
- const missing=k=>o.req[k]>g.bag[k];
- if(g.land.some(b=>ripe(b)&&missing(b.k)))return '田里有需要的菜，先收获吧';
- const k=plan.beds[g.seed]?g.seed:plan.beds.findIndex(Boolean);
- if(!g.water)return noWaterText();
- if(k<0)return '田里已种够，浇水后收获';
- if(!plan.empty.length){
-  const wait=Math.min(...g.land.filter(Boolean).map(b=>b.t));
-  if(!wait)return '田满了，先把成熟的菜收好';
-  if(wait+cycles(g,k)<=g.water)return '先浇 '+wait+' 次收菜，再看空田种'+names[k];
-  return '田满了，点幼苗可改种'+names[k]
+ const risk=waterRisk(i);
+ if(risk&&risk.pick!=null){
+  const crop=names[g.land[risk.pick].k];
+  return '先收'+crop+(risk.step?'，腾田种'+names[risk.step.k]:'，再浇水留第二茬')
  }
- return names[k]+'还需种 '+plan.beds[k]+' 格'+(k===g.seed?'':' · 点订单换种')
+ if(g.land.some(b=>ripe(b)&&o.req[b.k]>g.bag[b.k]))return '田里有需要的菜，先收获吧';
+ if(!g.water)return noWaterText();
+ const step=nextSowing(i);
+ if(step){
+  const {k,count}=step;
+  return (early?'错过早班 · ':'')+'先种'+names[k]+' '+count+' 格'+(k===g.seed?'':' · 点订单换种')
+ }
+ if(readyIn(g,o.req)>=0)return '田里已种够，浇水后收获';
+ return g.land.some(ripe)?'先收成熟的菜，再安排空田':'先浇 1 次，收菜后再备货'
 }
 function noWaterText(){
  const extra=[1,4].some(i=>available(g,i)&&cost(g,i)<=g.coins);
@@ -1344,10 +1551,10 @@ function farmAction(ids,showTrail=false){
  if(!b&&g.water===0&&g.day<11)say('已播种，明天再浇水');
  else if(!b&&g.day===11&&cycles(g,g.seed)>g.water)say('今年水不够，点幼苗可改种');
  else if(!b&&selectedOrder<0)say('浇一次水，全田长一轮',1.5);
- else if(b&&b.k===2&&!b.runner)say('草莓再浇一次还能收',1.45);
+ else if(b&&b.k===2&&!b.runner&&selectedOrder<0)say('草莓再浇一次还能收',1.45);
  remember()
 }
-function act(id,cells=[id],showTrail=false){
+function act(id,cells=[id],preview={}){
  lastPick=null;
  if(!id)return;
  if(id==='retry'){landKey='';loadImages();return}
@@ -1377,7 +1584,7 @@ function act(id,cells=[id],showTrail=false){
   const k=+id.slice(4),ids=bookings(g,k);
   if(!ids.length)return;
   g.seed=k;selectedOrder=-1;
-  farmAction(ids,showTrail);
+  farmAction(ids,preview.plan);
   say(earlyPrep(g)||('预种了 '+ids.length+' 格'+names[k]+(g.water?' · 还能浇 '+g.water+' 次':' · 明早再浇水')));
   return
  }
@@ -1390,10 +1597,9 @@ function act(id,cells=[id],showTrail=false){
   const i=orderIndex,o=orders(g.day)[i];
   if(g.sent[i])return;
   if(!canSend(g,i)){
-   const {beds}=supply(g,o.req);
-   const first=beds.findIndex(Boolean);
-   g.seed=first<0?o.req.findIndex((n,k)=>n>g.bag[k]):first;selectedOrder=i;
-   say(shortage(i)+(o.express&&g.water?' · 留水翻倍':''));chime('tap')
+   const risk=waterRisk(i),step=nextSowing(i)||(risk&&risk.step);
+   g.seed=step?step.k:o.req.findIndex((n,k)=>n>g.bag[k]);selectedOrder=i;
+   say(shortage(i));chime('tap')
   }else{
    const n=ship(g,i);selectedOrder=-1;
    postedAt=now;
@@ -1404,15 +1610,15 @@ function act(id,cells=[id],showTrail=false){
   }
  }else if(id==='water'){
   if(!g.water){trouble(noWaterText());return}
-  const before=g.land.map(b=>b&&b.t?{...b}:null);
+  const before=g.land.map(b=>b&&b.t);
   const lastCall=earlyOpen(g);
   if(!waterAll(g)){trouble(g.land.some(ripe)?'点成熟的菜，划过可以连收':'先在空田里种点菜吧');return}
-  wetBeds=before;waterAt=now;forecastAt=showTrail?now:-10;expires=0;chime('water');
+  irrigate(before,preview.water||0);expires=0;chime('water');
   if(lastCall){
    const turns=readyIn(g,orders(g.day)[earlyOrder(g.day)].req);
    say(turns===0?'早班已过 · 收齐就能正常寄出':'早班已过，今天的订单仍可照常寄出')
   }
-  if(before.some(b=>b&&b.t===1))chime('ready')
+  if(before.includes(1))chime('ready')
  }else if(id==='close'){show('','tap');return}
  else if(['shop','info','menu','reset','next'].includes(id)){show(id);return}
  else if(id==='mute'){mute=!mute;audioSync();chime('tap')}
@@ -1427,14 +1633,14 @@ function act(id,cells=[id],showTrail=false){
  }else if(id==='remove'){
   wetBeds[target]=null;g.land[target]=null;target=-1;show('','tap');say('已清除，可以重新播种')
  }else if(id==='confirm'){
-  sunset(g);selectedOrder=-1;target=-1;resetEffects();expires=0;waterAt=postedAt=-10;
+  sunset(g);selectedOrder=-1;target=-1;resetEffects();expires=0;postedAt=-10;
   hint='';show(g.ended?'end':'',g.ended?'win':'dusk');
   if(!g.ended){
    say(earlyToday(g)||seasons[season()]+'日 · '+weatherName(g.day)+'  今天能浇水 '+g.water+' 次');
    if(g.day%3===0){loadImages();audioSync()}
   }
  }else if(id==='again'){
-  g=fresh();resetEffects();waterAt=postedAt=-10;selectedOrder=target=-1;expires=0;hint='';
+  g=fresh();resetEffects();postedAt=-10;selectedOrder=target=-1;expires=0;hint='';
   loadImages();audioSync();show('','open')
  }
  remember()
@@ -1509,7 +1715,8 @@ function up(e){
  move(e);
  // Sliding onto a full bed still selects only the original empty bed.
  if(repeatPick(start.id,e.timeStamp)){unpress();return}
- const end=hover,showTrail=!!heldPlan()||wateringPreview();unpress();
+ const end=hover,preview={plan:!!heldPlan(),water:wateringPreview()?forecastStrength():0};
+ unpress();
  // Allow a finger-width of spill only after crossing two eligible beds.
  // A separate control, an explicit cancel, or leaving the canvas always cancels.
  const edge=start.sweep&&!end&&start.cells.size>=2&&
@@ -1517,7 +1724,7 @@ function up(e){
   start.p.x*U+L>=0&&start.p.x*U+L<W&&start.p.y*U+T>=0&&start.p.y*U+T<H;
  if(end===start.id||start.sweep&&end.startsWith('plot')||edge){
   const picked=start.sweep&&start.cells.has(end)&&ripe(g.land[+end.slice(4)]);
-  act(start.id,Array.from(start.cells),showTrail);
+  act(start.id,Array.from(start.cells),preview);
   if(picked)lastPick={id:end,time:now,stamp:e.timeStamp}
  }
 }
