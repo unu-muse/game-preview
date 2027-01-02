@@ -8,7 +8,7 @@ const teams=[
  ['赤电','喷射护盾','加速中碰撞，消耗喷射护车',3]
 ];
 const sets=['长弧','洄游','折返','飞桥','背风','上弦','峰回','极线'];
-const tour={cup:0,stage:0,car:0,group:-1,data:null,serial:0,waiting:false,fault:'',active:false};
+const tour={slalom:false,cup:0,stage:0,car:0,group:-1,data:null,serial:0,waiting:false,fault:'',active:false};
 const tourSlot=()=>pick*128+tour.cup*8+tour.stage;
 const ptsFor=[0,10,6,3,1];
 function cupPoints(i){
@@ -22,10 +22,20 @@ function mergeTour(q){
    if(ptsFor.includes(v))profile.points[i]=Math.max(profile.points[i],v)
   })
  }
+ if(profile.gateBest&&Array.isArray(q.gateBest)&&q.gateBest.length===512){
+  q.gateBest.forEach((v,i)=>{
+   if(Number.isInteger(v)&&v>=0&&v<=8)profile.gateBest[i]=Math.max(profile.gateBest[i],v)
+  })
+ }
  if(!tour.active&&!race&&Number.isInteger(q.last)&&q.last>=0&&q.last<512)profile.last=q.last;
 }
 function tourFinish(g){
  const i=tourSlot(),old=profile.points[i],previous=cupPoints(i);
+ if(g.gates){
+  g.previousGates=profile.gateBest[i];
+  g.newGateBest=g.engaged&&g.hitsOnGate>g.previousGates;
+  if(g.newGateBest)profile.gateBest[i]=g.hitsOnGate
+ }
  const score=g.engaged?ptsFor[g.rank()]:0;
  profile.points[i]=Math.max(old,score);
  g.gain=profile.points[i]-old;g.cupScore=cupPoints(i);
@@ -70,6 +80,7 @@ function readCup(buffer,region,cup){
    if(track.pads.length&&s-track.pads[track.pads.length-1].s<1260)continue;
    track.pads.push({s,d:b.dir*(track.half-62)})
   }
+  track.slalom=makeGates(track);
   return cache[j]=track
  }
 }
@@ -117,6 +128,9 @@ function tourAction(id){
   if(scene==='run'&&race.pot>0){race.bankPot();sound.fx('buy')}
   return true
  }else if(scene==='tour'&&id!=='go'&&id!=='garage'){
+  if(id==='slalom'||id==='sprint'){
+   tour.slalom=id==='slalom';sound.fx('tap');pop=clock;return true
+  }
   if(id.startsWith('zone')){pick=+id.slice(4);tour.stage=0}
   if(id==='cupPrev'||id==='cupNext'){
    tour.cup=(tour.cup+(id==='cupPrev'?15:1))%16;tour.stage=0
@@ -128,8 +142,28 @@ function tourAction(id){
  sound.fx(id==='exitTour'?'back':'tap');return true
 }
 function tourKeys(k){
- const fixed={escape:'exitTour',enter:'go',' ':'go',g:'garage',arrowup:'cupPrev',arrowdown:'cupNext',t:'zone'+(pick+1)%4};
+ const fixed={x:tour.slalom?'sprint':'slalom',escape:'exitTour',enter:'go',' ':'go',g:'garage',arrowup:'cupPrev',arrowdown:'cupNext',t:'zone'+(pick+1)%4};
  const cmd=fixed[k]||({arrowleft:'stage'+(tour.stage+7)%8,arrowright:'stage'+(tour.stage+1)%8})[k]||
   (/^[1-3]$/.test(k)?'car'+(Number(k)-1):null);
  if(cmd)act(cmd)
+}
+// Four scoring lines on forgiving road, away from yellow boost pads. The
+// return lap swaps shoulders. The same geometry drives the board and paint.
+const gateHalf=32,gateTarget=6;
+function makeGates(t){
+ const layout=[];
+ for(let i=0;i<4;i++){
+  const aim=t.len*(.14+.235*i);
+  let s=aim,low=Infinity;
+  for(let j=-14;j<=14;j++){
+   const x=aim+j*30;
+   const curve=Math.max(...[-120,0,90].map(d=>Math.abs(t.point(x+d).k)));
+   const cost=curve*1000+Math.abs(j)*.044+(t.pads.some(p=>Math.abs(p.s-x)<280)?10:0);
+   if(cost<low){low=cost;s=x}
+  }
+  const side=(i+t.stage+t.id+t.cup)%2?1:-1;
+  // The narrowest rail stops the centre at 83. Keep both posts in bounds.
+  layout.push({s,d:side*49})
+ }
+ return layout.concat(layout.map(q=>({s:q.s+t.len,d:-q.d})))
 }

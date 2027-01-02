@@ -193,6 +193,7 @@ function landscape(dt,view=race){
   c.drawImage(images.road,0,0,tile,tile);c.restore()
  }
  }
+ if(race.gates)drawGates(race);
  if(trial)splitMarkers(race);
  for(let i=2;i<trails.length;i++){
   const l=trails[i-2],q=trails[i];if(q.t-l.t>.05)continue;
@@ -345,7 +346,8 @@ function hud(){
  // Compact timing tower and track inset.
  const l=L+70*tower;
  cut(l,top+6*tower,120*tower,65*tower,nav,null,0,10*tower);
- if(trial)splitHUD(g,tower,l,top);
+ if(g.gates)gateCall(g,l,top-13*tower,tower);
+ else if(trial)splitHUD(g,tower,l,top);
  else label('第 '+g.rank()+' / 4 名',l,top-7*tower,18*tower,accent,105*tower);
  const chain=g.tour&&potDisplay(g,l,top,tower);
  if(!chain)label(timeText(g.elapsed),l,top+20*tower,21*tower,white,107*tower);
@@ -358,13 +360,15 @@ function hud(){
    timing=g.gap?(g.gap>0?'领先 ':'落后 ')+Math.abs(g.gap)+' 米':'影子持平'
   }else timing='最佳 '+timeText(g.personalBest)
  }
- if(g.tour)timing=chain|| (g.shield?'护盾消耗':g.surprise?'彩蛋 +12':g.surge?'完美喷射':g.drafting?'尾流加速':timing);
+ if(g.gates)timing=chain||('门 '+g.hitsOnGate+'/8  第'+g.rank()+'名');
+ else if(g.tour)timing=chain|| (g.shield?'护盾消耗':g.surprise?'彩蛋 +12':g.surge?'完美喷射':g.drafting?'尾流加速':timing);
  label(timing,l+(shadow?6:0)*tower,top+57*tower,14*tower,shadow?aqua:white,(shadow?91:107)*tower);
  const tx=R-54*z,ty=T+54*z;
  dot(tx,ty,46*z,'rgba(12,22,47,.83)',milk,1.5*z);
  const point=mapLine(t,tx,ty,61*z,3*z,'#a7bac9');
  const mark=point(t.pts[0]);flag(mark[0],mark[1],2.4*z,white);
  if(trial)for(const s of t.gates)dot(...point(t.point(s)),2.6*z,aqua,nav,z);
+ if(g.gates&&g.gates[g.judged])gateGem(...point(t.point(g.gates[g.judged].s)),5*z,aqua);
  if(shadow)ghostPin(...point(t.point(shadow.s)),6.5*z);
  for(const r of g.rivals)if(r.finish==null)dot(...point(t.point(r.s)),3.6*z,colors[r.skin]);
  // A forward point gives the course direction even on a hairpin.
@@ -508,6 +512,6 @@ function hud(){
   const hintScale=Math.min(sw/345,Math.max(.78,zoom));
   const hintY=qy+Math.max(65*zoom,48*zoom+22*hintScale);
   cut(mid,hintY,328*hintScale,42*hintScale,nav,milk,1.5*hintScale);
-  label(g.count>1.5?(keyboard?'自动油门 · 左右转向 + 空格漂移':'自动油门 · 按住方向再按漂移'):g.tour?teams[g.team][2]+' · 金区松手':g.id===0?'蓄力过白线，松开漂移加速':t.hint,mid,hintY,16*hintScale,white,313*hintScale)
+  label(g.count>1.5?(keyboard?'自动油门 · 左右转向 + 空格漂移':'自动油门 · 按住方向再按漂移'):g.gates?'车心过双柱 · 次圈换边 · 6 门达标':g.tour?teams[g.team][2]+' · 金区松手':g.id===0?'蓄力过白线，松开漂移加速':t.hint,mid,hintY,16*hintScale,white,313*hintScale)
  }
 }

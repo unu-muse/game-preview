@@ -156,6 +156,19 @@ function transformHits(j,x,y,z){
 const desc=[['自动油门 · 时速过 '+steerSpeed*.4+' 计转向',null],['入弯甩尾','见「可漂移」同时按方向和漂移'],['出弯加速','过白线松漂移，每弯一次，冰上只转向'],['挑战影子','计时赛后看回放，再战追青色最佳影子']];
 // Short landscape screens and narrow detail insets need full-sized targets.
 // Keep buttons in CSS pixels instead of compressing the tall cards.
+function nextTarget(g){
+ if(!g.engaged)return unrated(g);
+ if(g.won){
+  const fast=Math.min(g.lastLap,g.elapsed-g.lastLap);
+  return '挑战单圈快于 '+timeText(fast)
+ }
+ const delta=g.elapsed-Math.min(...g.rivals.map(r=>r.finish??Infinity));
+ return (delta<1?'只差 ':'距冠军 ')+delta.toFixed(2)+' 秒'
+}
+function pauseHint(g){
+ if(g.gates)return '车心过双柱  ·  已穿 '+g.hitsOnGate+' 门  ·  6 门达标';
+ return g.engaged?'左右转向 · 入弯按漂移，出弯松开':steerRule(trial)
+}
 function shortPanel(title,garage,pause,result){
  const w=Math.min(sw-12,490),h=Math.min(sh-12,garage?276:result?302:264),left=X-w/2,top=Y-h/2;
  const bottom=top+h,row=bottom-29,col=(w-24)/2;
@@ -183,11 +196,11 @@ function shortPanel(title,garage,pause,result){
   const space=h-147;
   if(result){
    label('首圈 '+timeText(race.lastLap)+'    末圈 '+timeText(race.elapsed-race.lastLap),X,top+38+.21*space,14,milk,w-16);
-   label(race.engaged?'加速 '+race.boosts+' 次  /  碰撞 '+race.hits+' 次':unrated(race),X,top+38+.51*space,14,aqua,w-16);
+   label(nextTarget(race),X,top+38+.51*space,14,aqua,w-16);
    label(race.track.name+'   +'+race.prize+' 赛币',X,top+38+.82*space,16,accent,w-16)
   }else{
    label(race.track.name,X,top+38+space*.32,18,aqua,w-16);
-   label(race.engaged?'左右转向 · 入弯按漂移，出弯松开':steerRule(trial),X,top+38+space*.72,14,milk,w-16)
+   label(pauseHint(race),X,top+38+space*.72,14,milk,w-16)
   }
   button('menu','选赛道',X-(col+8)/2,row-50,col,44,0,16);
   button(result?'garage':'again',result?'改装':'重开',X+(col+8)/2,row-50,col,44,0,16);
@@ -242,7 +255,7 @@ function panel(){
   label(roads[pick].name+'   /   双圈竞速',0,-111,17,aqua);
   label(timeText(race.elapsed),0,-66,45,white);
 
-  label(!race.engaged?unrated(race):'加速 '+race.boosts+' 次   /   碰撞 '+race.hits+' 次',0,-22,16,accent,328);
+  label(nextTarget(race),0,-22,16,accent,328);
   cut(0,23,324,48,blue);label(!race.engaged?'主动转向，完赛赚赛币':'完赛奖励   +'+race.prize+' 赛币',0,23,21,white);
   const lap1=race.lastLap,lap2=race.elapsed-lap1;
   label('首圈 '+timeText(lap1)+'     末圈 '+timeText(lap2),0,72,17,milk);
@@ -250,7 +263,7 @@ function panel(){
   button('again','再跑一次',0,181,316,52,1,22)
  }else if(pause){
   label(race.track.name+'   /   '+timeText(race.elapsed),0,-71,19,aqua);
-  label(race.engaged?'左右转向  ·  入弯按漂移，出弯松开':steerRule(trial),0,-30,16);
+  label(pauseHint(race),0,-30,16);
   button('resume','继续比赛',0,14,309,55,1,22);
   button('menu','选赛道',-82,85,143,49);button('again','重开',82,85,143,49);
   button('mute',silent?'声音已关':'声音已开',0,157,146,43,0,15)

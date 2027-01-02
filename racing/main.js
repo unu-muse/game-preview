@@ -18,7 +18,7 @@ let stamp=0,bank=0,clock=0,pop=0,notice='',until=0,recordSet=false;
 let keyboard=false;
 let buttons=[],touches={},keys={},trails=[],sparks=[],startSignal='',ttl=0,cam=null,garageFrom='menu';
 const held=id=>Object.values(keys).includes(id)||Object.values(touches).some(p=>p.action===id);
-const profile={points:Array(512).fill(0),last:-1,splits:[null,null,null,null],up:[0,0,0],cash:90,best:[0,0,0,0],wins:[false,false,false,false],replays:[null,null,null,null]};
+const profile={gateBest:Array(512).fill(0),points:Array(512).fill(0),last:-1,splits:[null,null,null,null],up:[0,0,0],cash:90,best:[0,0,0,0],wins:[false,false,false,false],replays:[null,null,null,null]};
 let saveState='本次有效',storeDB=null,saveReady=false,loadingSave=false,dirty=false,writing=false,saveAt=0;
 // A delayed garage quote must never be accepted at another price. Invalidate
 // only the garage controls, leaving a driver and any held steering untouched.
@@ -112,13 +112,19 @@ function persist(change=false){
   else {const w=storeDB.transaction('pit','readwrite');w.objectStore('pit').put(profile,1);w.oncomplete=()=>done(true);w.onabort=()=>done(false)}
  }catch(e){done(false)}
 }
-function loadAsset(k,file,index){
+function loadAsset(k,file,index,attempt){
+ attempt=attempt||0;
  const asset=new Image();
  asset.onload=()=>{
   if(k==='road'){if(loading!==index)return;course=index;loading=-1}
-  images[k]=asset
+  images[k]=asset;if(error===file)error=''
  };
- asset.onerror=()=>{if(k!=='road'||loading===index){error=file;loading=-1}};
+ asset.onerror=()=>{
+  // Subpackage assets may not be downloaded yet when src is first set.
+  // Retry until the package arrives instead of failing permanently.
+  if(attempt<20){setTimeout(()=>{if(k!=='road'||loading===index)loadAsset(k,file,index,attempt+1)},700);return}
+  if(k!=='road'||loading===index){error=file;loading=-1}
+ };
  asset.src=file
 }
 function essentials(){
@@ -205,7 +211,7 @@ function eventSound(type){
 function startRace(quick=false){
  if(tour.active&&!coursePreview)return;
  sound.stop();
- race=new Race(pick,trial,profile.up,eventSound,tour.active?coursePreview:null,tour.active?tour.car:0);
+ race=new Race(pick,trial,profile.up,eventSound,tour.active?coursePreview:null,tour.active?tour.car:0,tour.active&&tour.slalom);
  if(quick){race.count=0;race.clock=360}
  tape=[];incidents=[];film=null;
  if(trial){paceOnGrid(race);follow(race,0);recordSample(race,0,false)}
@@ -245,6 +251,7 @@ function findButton(e){
 }
 const control=k=>['left','right','drift'].includes(k);
 cv.addEventListener('pointerdown',e=>{
+ if(e.preventDefault)e.preventDefault();
  if(hidden||e.button>0)return;
  const b=findButton(e);if(!b)return;
  keyboard=false;if(!feed)sound.unlock();
@@ -253,6 +260,7 @@ cv.addEventListener('pointerdown',e=>{
  touches[e.pointerId]={action:b.id,hold:control(b.id),start:b.id}
 });
 cv.addEventListener('pointermove',e=>{
+ if(e.preventDefault)e.preventDefault();
  const b=findButton(e),p=touches[e.pointerId];
  if(cv.style)cv.style.cursor=b?'pointer':'default';
  if(p&&p.start==='seek'){scrub(e);return}
@@ -271,6 +279,8 @@ function cancel(e){
  else delete touches[e.pointerId]
 }
 for(let n of ['pointercancel','lostpointercapture','pointerleave'])cv.addEventListener(n,cancel);
+cv.addEventListener('touchstart',e=>{if(e.preventDefault)e.preventDefault()},{passive:false});
+cv.addEventListener('touchmove',e=>{if(e.preventDefault)e.preventDefault()},{passive:false});
 cv.addEventListener('touchcancel',e=>{if(!e.touches||!e.touches.length)touches={}});
 const arrows={a:'left',arrowleft:'left',d:'right',arrowright:'right',' ':'drift',shift:'drift'};
 window.addEventListener('keydown',e=>{

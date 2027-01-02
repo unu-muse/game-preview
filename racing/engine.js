@@ -51,9 +51,11 @@ function unrated(g){
  return '时速过 '+steerSpeed*.4+' 后转向 '+total.toFixed(1)+' / '+requiredSteer+' 秒'
 }
 class Race{
- constructor(id,trial,up,signal=()=>{},stage=null,team=0){
+ constructor(id,trial,up,signal=()=>{},stage=null,team=0,slalom=false){
   this.track=stage||roads[id];
   this.tour=!!stage;this.team=team;this.snowTyres=team===1;
+  this.gates=stage&&slalom?stage.slalom:null;
+  this.gateMarks=[];this.judged=0;this.hitsOnGate=0;this.gateAt=-10;this.gateHit=false;
   this.pot=0;this.saved=0;this.combo=0;this.expires=0;this.perfect=0;this.padHits=0;
   this.surge=0;this.shield=0;this.surprise=0;this.drafting=false;this.lastPad=-Infinity;
   this.id=id;this.trial=trial;this.up=up.slice();this.emit=signal;
@@ -95,7 +97,18 @@ class Race{
    return
   }
   const start=this.player.s;
+  const lateral=this.player.d;
   this.move(h,steer,hand);
+  const gate=this.gates&&this.gates[this.judged];
+  if(gate&&this.player.s>=gate.s){
+   // Judge after resolving traffic. A glancing wheel is not a pass.
+   const part=(gate.s-start)/(this.player.s-start);
+   const d=mix(lateral,this.player.d,part);
+   this.gateHit=Math.abs(d-gate.d)<=gateHalf;
+   this.gateMarks.push(this.gateHit);this.judged++;this.gateAt=this.elapsed+h*part;
+   if(this.gateHit)this.hitsOnGate++;
+   this.emit(this.gateHit?'buy':'deny')
+  }
   this.timeCrossings(h,start)
  }
  // All moving bodies are advanced together. The display can run this on
