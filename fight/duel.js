@@ -26,7 +26,7 @@ class Duel{
  }
  random(){this.seed=(Math.imul(1664525,this.seed)+1013904223)>>>0;return this.seed/4294967296}
  begin(){
-   this.edge=0;this.clutch=0;this.f=[fighter(0),fighter(1)];this.clock=0;this.freeze=0;this.phase=this.practice?'fight':'ready';
+   this.edge=0;this.clutch=0;this.slip=null;this.f=[fighter(0),fighter(1)];this.clock=0;this.freeze=0;this.phase=this.practice?'fight':'ready';
    this.count=this.practice?0:84;this.ai={wait:24,order:{},loop:0,lastCut:-99,cycle:0};this.extra=false;
    this.events=[];this.last=null;this.reason='';this.win=-1;
    if(this.practice){this.parries=0;this.best=0;this.ai.wait=76;this.f[0].energy=100;this.f[1].x=388;this.f[0].x=252}
@@ -51,7 +51,7 @@ class Duel{
  // can act? Use the same link point and wind-up as advance.
  canLink(){
    const [a,b]=this.f,s=a.swing;
-   if(this.phase!=='fight'||!s?.land||!a.combo||
+   if(this.phase!=='fight'||!s?.land||s.art||!a.combo||
       (a.state!=='cut'&&a.state!=='rise')||!(b.state==='hit'||b.state==='stun'))return false;
    const wait=Math.max(1,s.wind+s.live-a.t);
    return b.t+wait+(a.chain?finisherWind:stats.rise.wind)<b.duration
@@ -60,6 +60,63 @@ class Duel{
    const [a,b]=this.f,s=b.swing;
    // If the player stops and guards now, will the lunge reach?
    return b.x-a.x<=s.reach+s.travel*(1-ramp(b.t/s.wind))
+ }
+ // The heavy key changes only on a confirmed contact. This window
+ // counts live ticks: the player can also commit during hit-stop.
+ artWindow(){
+   if(this.phase!=='fight')return 0;
+   const [a,b]=this.f;
+   if(this.oni){
+     const e=this.last;
+     if(e?.n===1&&e.type==='parry'&&b.state==='stun'&&
+       ['idle','walk','guard'].includes(a.state)){
+       // A 14-tick swing and the start tick must fit inside a 30-tick stun.
+       return Math.max(0,15-b.t)
+     }
+   }else if(a.state==='cut'&&a.swing?.land&&b.state==='hit'){
+     // Last 4 ticks are a gamble: a recovered opponent can still guard.
+     return Math.max(0,11-(a.t-a.swing.wind))
+   }
+   return 0
+ }
+ // Only a blade actually crossing the dash opens a return. Hit-stop
+ // and pause freeze the same clock used by the two key indicators.
+ slipWindow(){
+   if(!this.slip||this.phase!=='fight')return 0;
+   const a=this.f[0];
+   if(!['dash','idle','walk'].includes(a.state)||a.veil)return 0;
+   return Math.max(0,14-(this.clock-this.slip.at))
+ }
+ evade(a,b){
+   const s=b.swing;
+   if(a.state!=='dash'||a.veil||a.t<2||a.t>8||!s||s.hit||
+      b.t<s.wind||b.t>=s.wind+s.live||b.x-a.x>s.reach)return;
+   // A blade cannot hit the same target again on a later active cel.
+   s.hit=true;
+   this.slip={at:this.clock,x:a.x,move:b.state};
+   this.freeze=4;
+   this.send('dash')
+ }
+ returnStroke(f,heavy){
+   this.slip=null;f.buffer=null;
+   this.attack(f,heavy?'crush':'rise');
+   // Quick return fits even a light recovery. A delayed breaker
+   // can be blocked or interrupted but strips a full guard on contact.
+   Object.assign(f.swing,heavy?
+     {art:'破浪',reply:2,wind:18,travel:40,power:this.oni?34:31,posture:108,stop:9,push:55}:
+     {art:'流光',reply:1,wind:6,travel:28,power:16,stop:5,end:12})
+ }
+ signature(f){
+   f.buffer=null;
+   if(this.oni){
+     this.attack(f,'crush');
+     // Reach covers the deflection recoil. A launch resets spacing.
+     Object.assign(f.swing,{art:'震岳',wind:14,travel:42,power:36,push:68,stop:9})
+   }else{
+     this.attack(f,'rise',1);
+     // Trade the third cut for a disengage, only on a clean hit.
+     Object.assign(f.swing,{art:'折霞',wind:7,power:18,push:27,stop:6,end:13})
+   }
  }
  cancel(){this.f[0].buffer=null}
  // Coalesce repeats into a single command. If a later press slides
@@ -82,7 +139,10 @@ class Duel{
    // chain before recovery. An impossible command must not replace it.
    if(action==='dash'&&f.cd>left)return;
    const s=f.swing;
-   if(s&&action!=='cut'&&s.wind+s.live+s.end-f.t>left)return;
+   if(this.slipWindow()&&(action==='cut'||action==='crush')){
+     action=action==='cut'?'swift':'breaker'
+   }else if(action==='crush'&&this.artWindow())action='signature';
+   if(s&&action!=='cut'&&action!=='signature'&&s.wind+s.live+s.end-f.t>left)return;
    const prior=f.buffer;
    f.buffer={action,left,source};
    if(prior?.action===action&&prior.source!==source)f.buffer.prior=prior
@@ -223,6 +283,14 @@ class Duel{
      f.buffer=null;g.combo=0;this.send('dash');return
    }
    knockback(f);
+   if(!f.n&&this.slip){
+     // Permit a press on the last lit frame before advancing the clock.
+     const action=f.buffer?.action,age=this.clock-this.slip.at;
+     if(age<=14&&(action==='swift'||action==='breaker')){
+       this.returnStroke(f,action==='breaker');return
+     }
+     if(age>=14||!this.slipWindow()||cmd.guard&&f.state!=='dash')this.slip=null;
+   }
    if(f.state==='hit'||f.state==='stun'){
      if(f.t<f.duration)return;
      // A new block or dash is now possible, even on this very tick.
@@ -234,12 +302,17 @@ class Duel{
      if(f.t<16)return;
      this.set(f,'idle')
    }
+   if(!f.n&&f.buffer?.action==='signature'){
+     if(this.oni||!f.swing||f.t>=f.swing.wind+f.swing.live){
+       this.signature(f);return
+     }
+   }
    if(f.swing){
      const s=f.swing;
      if(f.t<=s.wind){
        f.x+=f.dir*s.travel*(ramp(f.t/s.wind)-ramp((f.t-1)/s.wind));
      }
-     if(s.land&&f.t>=s.wind+s.live&&f.chain<2&&(f.state==='cut'||f.state==='rise')&&
+     if(s.land&&!s.art&&f.t>=s.wind+s.live&&f.chain<2&&(f.state==='cut'||f.state==='rise')&&
        (f.buffer?.action==='cut'||(!f.buffer&&cmd.cut))){
        f.buffer=null;this.attack(f,f.chain?'crush':'rise',f.chain+1);return
      }
@@ -320,6 +393,39 @@ class Duel{
        if(g.hp<=40){this.clutch=50;g.energy=Math.min(100,g.energy+25)}
      }
    }
+   if(f.n&&s.land)this.slip=null;
+   if(s.art&&s.land){
+     ev.art=s.art;
+     if(s.reply){
+       ev.reply=s.reply;
+       if(s.reply===1)f.energy=Math.min(100,f.energy+20)
+     }else if(move==='rise')f.push=-39;
+   }
+   if(this.form?.crossing&&!f.n){
+     const test=this.form;
+     // Only confirmed returns score. Normal strikes, guard chip or a
+     // time lead cannot substitute for the third mark.
+     if(ev.reply){
+       const gain=Math.min(ev.reply,3-test.marks);
+       test.marks+=gain;ev.mark=gain;test.at=this.clock;
+       test.returns.push(ev.art)
+     }
+     g.hp=g.scar=Math.ceil(g.capacity*(3-test.marks)/3);
+     ev.damage=0;test.open=test.marks===3
+   }else if(this.form&&!f.n){
+     if(ev.art===this.form.required&&!this.form.open){
+       // The broken seal takes one third of the opponent's starting
+       // vitality. Leave time to close the launch gap and start a combo.
+       this.form.open=true;ev.unseal=true;
+       const shell=Math.min(Math.max(0,g.hp),Math.ceil(g.capacity/3));
+       g.hp-=shell;ev.damage+=shell;
+       g.duration=54;this.form.broken=this.clock
+     }
+     // The last point belongs to the seal. Do not announce a spurious KO.
+     if(!this.form.open&&g.hp<1){
+       ev.damage-=1-g.hp;g.hp=1;ev.sealed=true
+     }
+   }
    if(this.lamps)this.lamps.contact(this,ev,f);
    g.hp=Math.max(0,g.hp);
    if(this.practice==='lesson'){
@@ -375,6 +481,7 @@ class Duel{
      f.stride+=dx*f.dir;
      if(Math.abs(dx)<.001)this.set(f,'idle')
    }
+   this.evade(a,b);
    const aa=this.valid(a,b),bb=this.valid(b,a);
    if(aa&&bb&&a.swing.power===b.swing.power){
      const move=a.state;
@@ -400,6 +507,7 @@ class Duel{
      return
    }
    if(!a.hp||!b.hp)this.finish(a.hp?0:1,'击倒');
+   else if(this.form&&!this.form.open&&this.clock>=5940)this.finish(1,'印未破');
    else if(this.lamps&&this.clock>=5940)this.finish(1,'灯尽');
    else if(this.clock>=5940){
      if(a.hp===b.hp)this.extra=true;

@@ -36,9 +36,9 @@ function menu({button,icon,key,at,cutBox,diamond,text,line,c,U,mx,top,right,ih,t
  // Keep changing fighters on the title itself. Position the paired seals
  // in the open sky instead of covering the silhouettes or sword tips.
  const sy=top+ih*(tall?.34:.354);
- button('roster',mx,sy,139,tall?43:36,names[fighter]+'  ·  换人  ↔',false,14)
+ button('roster',mx,sy,139,tall?43:36,names[fighter]+' · 换人 / 试锋',false,14)
 }
-function controls({key,at,cutBox,poly,text,line,box,c,U,life,iw,mx,bottom,left,right,tall,
+function controls({key,at,cutBox,poly,diamond,text,line,box,c,U,life,iw,mx,bottom,left,right,tall,
   ink,paper,gold,ice,match,on,hover,pulse,threat,focus,touch}){
  const z=U;
  const y=bottom-(tall?105:42)*z;
@@ -46,6 +46,12 @@ function controls({key,at,cutBox,poly,text,line,box,c,U,life,iw,mx,bottom,left,r
    key(id,x,y,w*z,h*z);
    at(x,y+(on(id)?2*z:0),z);
    const active=on(id)||pulse[id]>life;
+   const returning=(id==='cut'||id==='crush')&&match.slipWindow();
+   const swift=id==='cut';
+   const left=returning||(id==='crush'?match.artWindow():0);
+   const committed=left&&match.f[0].buffer?.action===(returning?(swift?'swift':'breaker'):'signature');
+   if(returning)accent=swift?ice:gold;
+   else if(left)accent=match.oni?ice:'#ffb555';
    // Mark the actual link window without moving or relabelling the key.
    if(id==='cut'&&match.canLink()){
      cutBox(0,0,w+1,h+1,10,gold);
@@ -58,14 +64,33 @@ function controls({key,at,cutBox,poly,text,line,box,c,U,life,iw,mx,bottom,left,r
    }
    cutBox(0,2,w-3,h-2,8,ink);
    cutBox(0,0,w-4,h-4,8,active?paper:accent);
-   cutBox(0,0,w-7,h-7,7,active?'#71384c':id==='cut'?'#bc2526':id==='guard'?'#1b3249':ready?id==='veil'?'#25546d':'#713784':hover===id?'#4a2b4a':'#28192f');
+   cutBox(0,0,w-7,h-7,7,active?'#71384c':returning?swift?'#125675':'#96301d':left?match.oni?'#125675':'#ac311d':id==='cut'?'#bc2526':id==='guard'?'#1b3249':ready?id==='veil'?'#25546d':'#713784':hover===id?'#4a2b4a':'#28192f');
    box(6-w/2,5-h/2,w-12,1,active?paper:accent);
+   if(left){
+     // Leave the command and the remaining time inside the heavy key.
+     // A second outline locks in when queued, even during hit-stop.
+     const amount=left/(returning?14:match.oni?15:11),span=(w-15)*amount;
+     if(committed)cutBox(0,0,w-8,h-9,6,match.oni?'#174761':'#832435');
+     box(-span/2,6-h/2,span,3,accent);
+     diamond(span/2,7-h/2,3.2,paper);
+     text(committed?'已接':returning?swift?'流光':'破浪':match.oni?'震岳':'折霞',0,-6,15,paper,w-10,2);
+     const hint=returning&&match.form?.crossing?(swift?'斩 +1':'重 +2'):touch?swift?'斩':'重':swift?'J':'K';
+     text(hint,0,11,12,accent,w-10);
+     c.restore();return
+   }
    if(ready){
      const col=id==='veil'?ice:gold;
      for(const side of [-1,1])poly([[side*(w/2-7),-6],[side*(w/2-11),0],[side*(w/2-7),6]],col)
    }
    // The two jaws meet on the impact beat. The central diamond turns
    // hollow only inside the actual parry window.
+   if(id==='dash'&&threat?.dodge){
+     for(const side of [-1,1])for(const k of [0,1]){
+       const q=side*(w/2-13)+k*5-4;
+       line([[q,-6],[q+5,0],[q,6]],gold,2.5)
+     }
+     box(10-w/2,5-h/2,w-20,3,gold)
+   }
    if(id==='guard'&&threat){
      const {fraction,perfect,heavy}=threat;
      const col=perfect?ice:heavy?'#ff7b48':gold;

@@ -2,7 +2,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>重影车站</title>
 <style>*{margin:0;padding:0}html,body{overflow:hidden;overscroll-behavior:none;background:#0a181d}canvas{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none;user-select:none;-webkit-user-select:none;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}</style>
-</head><body><canvas id="mist" aria-label="重影车站。点击现场标记搜证，打开手记推理，点县报夜班查潮痕旧案、扳道追车或校稿。方向键选择，回车确认，Esc 返回，M 静音。"></canvas>
+</head><body><canvas id="mist" aria-label="重影车站。点击现场标记搜证，打开手记推理，点县报夜班查逆光底片、潮痕旧案、扳道追车或校稿。方向键选择，回车确认，Esc 返回，M 静音。"></canvas>
 <script>(function(){
 'use strict';
 const places=['候车站台','广播室','冲印暗房'];
@@ -163,6 +163,7 @@ function pick(list,i,n){
 function act(key){
  let [op,arg]=key.split('/'),i=Number(arg);if(op!=='mute')g.note='';
  if(op!=='back'&&op!=='mute'&&op!=='enter'){
+  if(typeof filmPages!=='undefined'&&(op==='films'||filmPages.includes(page)))return filmMove(op,i);
   if(typeof tidePages!=='undefined'&&(op==='tides'||tidePages.includes(page)))return tideMove(op,i);
   if(typeof mailPages!=='undefined'&&(op==='mail'||mailPages.includes(page)))return mailMove(op,i);
   if(typeof riverPages!=='undefined'&&(op==='river'||riverPages.includes(page)))return driveRiver(op,i);
@@ -480,6 +481,7 @@ function artPending(){
  const cover=feed||page==='start',target=backdrop();
  const keys=[pics[cover?3:page==='search'?g.place:target]];
  const inset={exchange:consolePlate,ending:endPlate(g.ending),review:endPlate(review),choice:pics[8],item:photos[g.which],tape:photos[5],hunt:photos[2],confirm:pics[4],lens:photos[g.which],market:pics[7],talk:witnesses[g.place]};
+ if(!cover&&page==='printResult'&&lab.edition)keys.push(pics[5]);
  if(!cover&&page==='mail')keys.push(pics[0]);
  if(!cover&&page==='delivered')keys.push(pics[post.result===1?5:0]);
  if(!cover&&page==='river')keys.push(pics[1]);
@@ -1685,6 +1687,7 @@ function story(title,path,line1,line2,tag,issue){
 }
 function detail(){
  if(page==='search'){scene();return}
+ if(filmPages.includes(page)){drawLab();return}
  if(tidePages.includes(page)){drawTide();return}
  if(deskPages.includes(page)){drawDesk();return}
  if(mailPages.includes(page)){drawMail();return}
@@ -3475,9 +3478,10 @@ function tideInvitation(){
  line(270,135,270,98,ink,2);line(270,99,283,102,'#ab3821',4);
  box(23,66,146,78,'rgba(6,23,29,.88)');
  text('潮痕旧案',95,93,27,light,134,'s');
- action('tides',180,117,322,126);
+ action('tides',180,103,322,98);
  text('水路复勘   '+filedCount()+' / 12',95,126,15,gold,132);
- btn('tides','开柜查证    /    放标寻踪  ›',180,215,304,'go',17,49)
+ btn('tides','开柜查证    /    放标寻踪  ›',180,178,310,'go',16,46);
+ btn('films','逆光底片    /    '+receiptCount()+' 张回执  ›',180,231,310,'',17,48)
 }
 function shelfTide(){
  nightHead('潮痕旧案','雾川县报    /    水路复勘   '+filedCount()+' / 12');
@@ -3589,6 +3593,360 @@ function drawTide(){
    mount();text('下一站    /    雾川站广播室',180,43,19,mint,310,'s');
    para('翻出拨钟通知和内线录音，查明第二个一点十七。',88,16,light,19,24);
    btn('allTides','重翻旧案',180,193,318);footer('回站搜证','stationTide')
+ }
+}
+
+;
+// The strips are records of three different incidents. The shutter value is
+// derived from the original timer. No saved track or frame is an answer key.
+const negatives=[
+ {
+  name:'没有铃声的车',site:3,gate:2,beam:180,seconds:[89,101,114],start:26,stop:127,
+  objects:['竹篓','铜铃','木匣'],icons:['basket','bell','case'],
+  question:'邮局认定修车铺没交铃，扣了三天工钱。',
+  source:'修车铺 · 试灯带',mark:'铜铃',time:43,link:'十四号车修车票写着「交铃签收，另挂风灯」。邮局补发了工钱。',summary:'车把加挂风灯',
+  witness:['叶师傅  /  照到的是竹篓','方婶  /  铜铃早就没了铃舌'],
+  dispute:0,limit:'底片能认出铃壳，看不见里面的铃舌。',
+  good:['无声的邮车','方婶从捞起的铜铃里倒出一卷油纸，里面裹着修车票。'],
+  bad:['剪断的采访','报纸咬定方婶撒谎，编辑却找不出铃舌的影子。修车铺还在等工钱。']
+ },
+ {
+  name:'镜中的钥匙',site:2,gate:0,beam:164,seconds:[75,87,98],start:58,stop:133,
+  objects:['车匙','纸船','墨壶'],icons:['key','boat','pot'],mirror:true,
+  question:'车匙齿朝哪边？铺主说底片是反印，右下角的字也反着。',
+  source:'配匙铺 · 水镜试拍',mark:'车匙',time:16,link:'铜牌登记为十四号车。取车栏按了一个带三角缺口的指印。',summary:'缺口指印取车',
+  witness:['索叔  /  实物匙齿朝左','祁遥  /  实物匙齿朝右'],
+  dispute:1,limit:'反印的匙齿在右，实物就朝左。请质疑与实物相反的证词。',
+  good:['钥匙还给了谁','索叔把留底从柜底摸出来。钥匙压着一张取车单，签名处只有半个指印。'],
+  bad:['翻错的一面','索叔收了摊。编辑把报纸贴在玻璃背面，从外头看，匙齿又朝左了。']
+ },
+ {
+  name:'灯停在桥下',site:10,gate:0,beam:192,seconds:[86,95,111],start:9,stop:120,
+  objects:['邮袋','水壶','风灯'],icons:['bag','jug','lamp'],
+  question:'风灯只此一盏。桥工说，灯从车把解下时，邮车已经停在桥下。',
+  source:'桥亭 · 救生索计时纸',mark:'风灯',time:58,link:'桥下的交车单写着「十四号」。送车人是接生员余兰，拇指缠着三角纱布。',summary:'余兰交车留单',
+  witness:['老佟  /  拍照时灯还挂在车上','余兰  /  我到桥下才接手车'],
+  dispute:0,limit:'灯已落水，不能推出余兰在哪儿接的车。',
+  good:['熄灯以后','桥工撤了扣车的木牌。余兰把卷在风灯提环上的交车单拆了下来。'],
+  bad:['缺失的一程','报纸把整段路都算在余兰头上。桥工来信说，他只见过桥下那一程。']
+ }
+];
+
+;
+// One in-memory notebook per incident. Moving the film only changes the
+// working hypothesis. An accepted report and its receipt survive rechecking.
+const filmPages=['films','lightTable','sourceSlip','filmChallenge','printResult','splice','releaseFilm'];
+const lab={
+ index:0,tracks:null,animation:null,edition:0,order:[],ends:new Set(),
+ sheets:negatives.map(()=>({slot:-1,object:-1,read:false,stories:new Set()}))
+};
+const stripCase=()=>negatives[lab.index],slip=()=>lab.sheets[lab.index];
+const receiptCount=()=>lab.sheets.filter(s=>s.stories.has(1)).length;
+const storyCount=()=>lab.sheets.reduce((v,s)=>v+s.stories.size,0);
+const filmRatio=i=>[0,.5,1][i];
+function filmTime(r){
+ const list=stripCase().seconds,j=r<.5?0:1;
+ return list[j]+(r*2-j)*(list[j+1]-list[j])
+}
+function frameAt(j,t){
+ const path=lab.tracks[j],step=t*4,n=Math.floor(step);
+ return path[n][0]+(step-n)*((path[n+1]||path[n])[0]-path[n][0])
+}
+function showStrip(i){
+ lab.index=i;lab.animation=null;
+ const f=stripCase(),field=channel.open(f.site,f.gate);
+ lab.tracks=f.objects.map((_,j)=>channel.drift(field,mooring(j),f.seconds[2]).points);
+ jump('lightTable')
+}
+function sliderPosition(){
+ if(pressed?.key==='scrubFilm')return pressed.ratio;
+ const a=lab.animation;
+ if(a&&clock<a.end){
+  const p=Math.max(0,(a.end-clock)/a.duration);
+  return a.to+(a.from-a.to)*p*p*(3-2*p)
+ }
+ return filmRatio(Math.max(0,slip().slot))
+}
+function scrubFilm(e){
+ const bounds=canvas.getBoundingClientRect();
+ const x=((e.clientX-bounds.left)*W/bounds.width-x1)/zoom;
+ // Preview on contact, commit on release. Cancelling restores the old detent.
+ pressed.ratio=Math.min(1,Math.max(0,(x-66)/228));pending=true
+}
+function detent(i,from=sliderPosition()){
+ const to=filmRatio(i);
+ slip().slot=i;
+ // 300 ms for a full strip, 210 for an adjacent frame. Keep the cast legible.
+ const duration=120+180*Math.abs(to-from);
+ lab.animation=low||from===to?null:{from,to,duration,end:clock+duration};
+ return 'dial'
+}
+function rejectStrip(reason){
+ g.note=reason;return 'wrong'
+}
+function verifyStrip(){
+ const f=stripCase(),s=slip(),t=f.seconds[s.slot];
+ if(!s.read)return rejectStrip('先翻计时原件，核对落水与快门两次读数');
+ if(s.slot===-1)return rejectStrip('还差曝光时刻，点下方秒数定格');
+ if(s.object===-1)return rejectStrip('还差一件漂物，点图上标记或下方物名');
+ const dt=t-(f.stop-f.start);
+ if(dt)return rejectStrip('快门'+(dt>0?'晚':'早')+Math.abs(dt)+'秒  ·  用快门读数减落水读数');
+ const dx=frameAt(s.object,t)-f.beam;
+ // Same five-metre tolerance as the county chart.
+ if(Math.abs(dx)>tideRadius)return rejectStrip(f.objects[s.object]+(dx<0?'还差':'已过')+Math.abs(dx).toFixed(1)+'米  ·  容差五米');
+ jump('filmChallenge');return 'proof'
+}
+function toAlbum(){
+ while(page!=='films'&&trail.length)back();
+ lab.animation=null
+}
+function filmMove(op,i){
+ const s=slip(),f=stripCase();
+ switch(op){
+  case 'films':jump('films');break;
+  case 'strip':showStrip(i);break;
+  case 'readSlip':s.read=true;jump('sourceSlip');return 'shutter';
+  case 'slot':return detent(i);
+  case 'object':s.object=i;return 'dial';
+  case 'testStrip':return verifyStrip();
+  case 'dispute':
+   lab.edition=Number(i===f.dispute);
+   s.stories.add(lab.edition);jump('printResult');
+   return lab.edition?'stamp':'wrong';
+  case 'recheck':back();return 'rewind';
+  case 'album':toAlbum();break;
+  case 'developNext':{
+   const j=lab.sheets.findIndex(x=>!x.stories.has(1));
+   toAlbum();if(j<0)jump('splice');else showStrip(j);
+   break
+  }
+  case 'linkStrips':{
+   const j=lab.sheets.findIndex(x=>!x.stories.has(1));
+   if(j>=0)return rejectStrip('还差「'+negatives[j].name+'」的核发回执');
+   jump('splice');break
+  }
+  case 'order':{
+   const p=lab.order.indexOf(i);
+   if(p<0)lab.order.push(i);else lab.order.splice(p,1);
+   return 'dial'
+  }
+  case 'publishFilm':{
+   if(lab.order.length<negatives.length)return rejectStrip('还差 '+(negatives.length-lab.order.length)+' 张，点回执排入时间线');
+   const stamps=lab.order.map(j=>negatives[j].time);
+   const j=stamps.findIndex((v,k)=>k&&v<stamps[k-1]);
+   if(j>=0)return rejectStrip('第 '+(j+1)+' 张的站钟早于前一张  ·  再点可撤下');
+   lab.ends.add(i);lab.edition=i;jump('releaseFilm');return 'stamp'
+  }
+ }
+ return 'paper'
+}
+
+// The film edge and the ruler share their centre with the illuminated slit.
+// Only horizontal displacement matters: each lane is a separate enlargement.
+function sprockets(y){
+ for(let j=0;j<20;j++)box(25+16*j,y,8,5,'#b9ae93')
+}
+function flotsam(icon,x,y,shade){
+ c.save();c.translate(x,y);
+ const k='#0b1d25';
+ if(icon==='key'){
+  circle(-7,0,5,shade,3);box(-3,-2,16,4,shade);
+  box(5,2,3,4,shade);box(10,2,3,7,shade)
+ }else if(icon==='boat'){
+  for(let i=0;i<6;i++)box(-13+i,2+i,26-i*2,1.3,shade);
+  line(0,-11,0,3,shade,2);
+  for(let i=0;i<9;i++)box(1,-10+i,i+1,1.2,shade)
+ }else if(icon==='pot'||icon==='jug'){
+  if(icon==='jug')circle(8,-1,5,shade,2);
+  circle(0,2,icon==='pot'?9:7,shade);box(-5,-9,10,8,shade);
+  box(-7,-10,14,2,shade);line(-4,-6,4,-6,k,2);line(-4,1,3,1,k,1.7)
+ }else if(icon==='lamp'){
+  circle(0,-7,6,shade,1.8);box(-8,-6,16,3,shade);box(-9,7,18,3,shade);
+  for(const a of [-6,6])box(a-1,-4,2,12,shade);
+  circle(0,2,3,gold);box(0,-2,1,3,gold)
+ }else if(icon==='bag'){
+  box(-9,-6,18,14,shade);box(-11,-8,22,6,shade);line(-8,-2,8,-2,k,2);
+  box(-2,-2,4,5,k);line(-9,8,8,8,shade,2)
+ }else if(icon==='basket'){
+  circle(0,-2,8,shade,2);box(-11,-4,22,12,shade);
+  for(let a=-8;a<10;a+=4)line(a,-2,a,7,k,1);
+  line(-12,2,12,2,k,1.8)
+ }else if(icon==='bell'){
+  circle(0,-10,3,shade,2);circle(0,-1,8,shade);box(-8,-2,16,7,shade);
+  box(-11,5,22,3,shade);line(-8,3,8,3,k,2);line(-4,-5,-4,0,k,1.6)
+ }else if(icon==='case'){
+  box(-5,-11,10,6,shade);box(-3,-9,6,3,k);box(-12,-7,24,16,shade);
+  line(-12,-1,12,-1,k,2);box(-2,-3,4,6,k);
+  for(const dx of [-8,8])line(dx,-7,dx,9,k,1.3)
+ }
+ c.restore()
+}
+function drawExposure(){
+ const f=stripCase(),s=slip(),time=filmTime(sliderPosition());
+ nightHead(f.name);
+ const moving=pressed?.key==='scrubFilm'||lab.animation&&clock<lab.animation.end;
+ text(s.slot<0&&!moving?'拖动底片，找出光带里的漂物':sluice(f.gate)+'  /  落水后 '+time.toFixed(moving?1:0)+' 秒   ·   光心左右五米',180,63,15,gold);
+ box(15,80,330,184,'#071418');
+ sprockets(84);sprockets(255);
+ const scale=2.28;
+ for(let j=0;j<3;j++){
+  const y=117+j*54,marked=j===s.object,dx=frameAt(j,time)-f.beam;
+  const x=180+dx*scale,tone=marked?mint:light;
+  box(21,y-25,318,50,marked?'#134246':'#112f3c');
+  for(let i=0;i<13;i++){
+   const u=76+(i*61+j*23)%240,v=y-19+(i*17+j*7)%37;
+   line(u,v,u+8+i%6,v,'#426271',1)
+  }
+  box(180-5*scale,y-25,10*scale,50,'#644826');
+  for(const side of [-1,1]){
+   const bx=180+side*5*scale;
+   line(bx,y-25,bx,y+25,gold,1);
+   line(x+side*12,y+14,x+side*18,y+14,tone);
+   line(x+side*19,y+10,x+side*23,y+10,tone)
+  }
+  line(180,y-24,180,y+24,'#efb977',1);
+  circle(x,y,16,ink);
+  flotsam(f.icons[j],x,y,tone);
+  circle(x,y,marked?20:17,tone,marked?2:1);
+  if(marked)box(21,y-25,4,50,mint);
+  text(f.objects[j],52,y,15,tone,53,'b');
+  action('object/'+j,180,y,318,50,'lane')
+ }
+ text(g.note||(s.object<0?'三件同时落水  ·  点一行圈物':f.objects[s.object]+'  /  '+offsetText(frameAt(s.object,time)-f.beam)),180,287,15,g.note?gold:mint,332);
+ mount();
+ btn('readSlip',s.read?'重看原件   /   落水 '+f.start+' 秒   快门 '+f.stop+' 秒':'翻计时原件    /    两次读数  ›',180,31,318,s.read?'on':'',16,50);
+ const pos=66+sliderPosition()*228;
+ line(40,85,320,85,'#657c78',2);
+ for(let j=0;j<=24;j++){
+  const u=66+9.5*j;
+  line(u,85,u,j%12?78:72,dull,j%12?1:2)
+ }
+ action('scrubFilm',180,84,320,49,'scrubber');
+ circle(pos,85,12,ink);circle(pos,85,9,s.slot===-1&&!pressed?dull:gold);line(pos,80,pos,90,ink,2);
+ f.seconds.forEach((v,j)=>chosen('slot/'+j,v+' 秒',66+j*114,133,96,j===s.slot,16,49));
+ f.objects.forEach((v,j)=>chosen('object/'+j,v,66+j*114,191,96,j===s.object,16,49));
+ text(s.read?'快门减落水  ·  选秒数和物件':'先圈物或先查原件，顺序不限',180,237,14,dull);
+ footer('定格质证    ›','testStrip')
+}
+function offsetText(dx){
+ const amount=Math.abs(dx).toFixed(1)+' 米';
+ return (Math.abs(dx)<=tideRadius?'光带内  ·  偏离 ':dx<0?'光心上游  ':'光心下游  ')+amount
+}
+function filmClock(f){return '00:'+String(f.time).padStart(2,'0')}
+function contactSheet(){
+ nightHead('逆光底片','县报暗房    /    核发回执  '+receiptCount()+' / '+negatives.length);
+ negatives.forEach((f,i)=>{
+  const y=121+65*i,s=lab.sheets[i];
+  btn('strip/'+i,serial(i)+'    '+f.name,180,y,320,s.stories.has(1)?'on':'',17,56);
+  box(34,y-9,25,18,'#d5b889');
+  line(34,y-9,46,y,ink,1.7);line(59,y-9,46,y,ink,1.7);
+  circle(46,y+1,4,s.stories.has(1)?'#12554d':'#923c28');
+  text(s.stories.has(1)?'已核':s.read||s.slot>=0||s.object>=0?'续查':'开卷',297,y,14,s.stories.has(1)?mint:gold,45)
+ });
+ mount();
+ ribbon('三次落水，谁拿走了十四号邮车？',33);
+ para('三卷胶片各拍下一个路口。先核光带里的漂物，再找出与照片冲突的口供。',81,16,light,19,23);
+ text(g.note||'已见报道 '+storyCount()+' / '+negatives.length*2+'   ·   合案结局 '+lab.ends.size+' / 2',180,170,15,g.note?gold:mint,330);
+ btn('linkStrips','拼接底片    /    '+receiptCount()+' 张回执',180,224,314,receiptCount()===negatives.length?'go':'',17,52);
+ text('本次保留笔记，关闭游戏后清空',180,282,14,dull)
+}
+function timerSlip(){
+ const f=stripCase();
+ nightHead('计时原件',f.source);
+ box(18,94,324,188,'#eddfbc');
+ box(23,94,4,188,'#98422f');
+ text('同一只秒表    /    全程未归零',180,123,16,ink,302,'s');
+ for(const j of [0,1]){
+  const x=105+j*154;
+  text(j?'快门':'落水',x,171,17,'#73401d');
+  text((j?f.stop:f.start)+' 秒',x,222,30,ink,138,'b')
+ }
+ line(180,149,180,253,'#896e53');
+ for(let x=34;x<334;x+=9)line(x,281,x,275,'#866b4a');
+ mount();
+ ribbon('事由   /   '+f.name,36);
+ para(f.question,85,17,light,18,24);
+ para('快门读数减去落水读数，才是漂过的秒数。仅光心左右五米内的物件会在底片上显形。',151,16,dull,19,23);
+ btn('back','带回读数    ›',180,239,318,'go',17,50)
+}
+function challengePhoto(){
+ const f=stripCase(),s=slip();
+ nightHead('与底片冲突的是？','计时带    /    '+f.stop+' − '+f.start+' = '+f.seconds[s.slot]+' 秒');
+ box(18,95,324,185,'#09232c');sprockets(102);sprockets(266);
+ for(const j of [-1,1])line(180+j*51,118,180+j*51,230,gold);
+ circle(180,170,50,'#4a432d');circle(180,170,45,gold,2);
+ c.save();c.translate(180,170);c.scale(3,3);flotsam(f.icons[s.object],0,0,light);c.restore();
+ if(f.mirror){
+  c.save();c.translate(290,203);c.scale(-1,1);box(-18,-17,36,34,'#e2c695');
+  // Mirror a carved seal, including the direction of each chisel cut.
+  const cut=(x,y,a,b)=>line(x,y,a,b,'#822d18',2.6);
+  cut(-1,-11,-11,-8);cut(-10,-9,-10,8);cut(-10,-2,-2,-2);cut(-11,8,-1,5);
+  cut(2,-10,2,12);cut(2,-9,11,-9);cut(10,-9,10,6);cut(11,6,6,5);
+  c.restore()
+ }
+ text('光带内  /  '+f.objects[s.object]+'    ·    '+offsetText(frameAt(s.object,f.seconds[s.slot])-f.beam).split('·').pop().trim(),180,243,16,mint);
+ mount();
+ para(f.question,32,16,light,19,22);
+ text('点一句质疑  ·  证据不足会退稿',180,100,15,gold);
+ f.witness.forEach((w,i)=>btn('dispute/'+i,w,180,158+67*i,318,'',16,55));
+ text(f.mirror?'这张是反印，左右对调才是实物':'底片只拍到外形，留意没照到的细节',180,284,14,dull)
+}
+function printResult(){
+ const f=stripCase(),ok=lab.edition,[title,body]=ok?f.good:f.bad;
+ nightHead(title,ok?'核发回执  /  原件站钟 '+filmClock(f)+'    ·    '+f.mark:'退稿    /    还差一句能驳倒的口供');
+ // A narrow original photograph is developed behind the receipt.
+ if(ok){
+  photo(pics[5],19,88,322,54);
+  box(19,88,322,54,'rgba(7,22,29,.35)');
+  box(48,98,264,34,'#f0debb');text(f.witness[f.dispute],180,115,16,ink,248,'s')
+ }else ribbon(f.witness[1-f.dispute],115);
+ para(body,163,17,light,18,24);
+ text('本案报道 '+slip().stories.size+' / 2    ·    回执 '+receiptCount()+' / '+negatives.length,180,277,15,mint);
+ mount();
+ para(ok?f.link:f.limit,38,17,light,18,24);
+ const next=lab.sheets.findIndex(s=>!s.stories.has(1));
+ text(next<0?'下一步  /  按站钟拼接底片':'待核  /  '+negatives[next].name,180,135,16,gold);
+ btn('album','回底片册',180,197,310,'',16,48);
+ footer(ok?next<0?'合查邮车  ›':'续查下一卷  ›':'重审口供  ›',ok?'developNext':'recheck')
+}
+// The three stamps are fixed station times, distinct from each strip's
+// stopwatch. Filing out of order must not silently sort the player's proof.
+function spliceSheet(){
+ nightHead('十四号邮车','按原件站钟从早到晚排列  ·  再点撤下');
+ negatives.forEach((f,j)=>{
+  const n=lab.order.indexOf(j);
+  chosen('order/'+j,filmClock(f)+'    '+f.mark+'  /  '+f.summary,180,121+j*65,320,n!==-1,16,54);
+  if(n!==-1){circle(325,121+j*65,11,mint);text(String(n+1),325,121+j*65,15,ink,19,'b')}
+ });
+ mount();
+ const path=negatives.map((_,i)=>lab.order[i]===undefined?'待排':negatives[lab.order[i]].mark);
+ ribbon(path.join('    ›    '),32);
+ para('取车单没留姓名。余兰交车时手缠纱布，这能证明最初取车的人也是她吗？',78,16,light,19,22);
+ text(g.note||'追问当事人或先刊物证，两种后续可回看',180,159,15,g.note?gold:mint,335);
+ btn('publishFilm/0','等回信    /    向余兰求证',180,211,318,'',17,51);
+ btn('publishFilm/1','先见报    /    只刊邮车路线',180,275,318,'go',17,51)
+}
+function filmVerdict(){
+ const printed=lab.edition;
+ nightHead(printed?'没登名字的早报':'不是一个人的车','合案结局  '+lab.ends.size+' / 2   ·   十四号邮车');
+ ribbon(printed?'勘误栏    /    撤销失车告示':'口述记录    /    余兰的来信',114);
+ para(printed?'没写余兰的名字。早报只画出三个路口，邮局把悬赏告示撕下来，换成了临时接送点。':'「你们把我拇指上的伤猜早了。我从桥下接车，扶产妇下车时，才被铜把手划伤。」',165,17,light,18,25);
+ mount();
+ para(printed?'有人在报边添了一笔，画了第四个路口。早班工人推着修好的车，挨家接送过不了桥的人。':'余兰把十四号车的交接簿寄来。一夜三次交接，最初的指印属于借车救人的邮差。',43,17,light,18,25);
+ text(lab.ends.size===2?'两种后续已收齐  ·  仍可翻查原件':'另一种后续  /  '+(printed?'等余兰回信':'先刊路线'),180,165,15,mint);
+ // Split the exits so neither covers the preceding decision centres.
+ btn('back','换个决定',94,243,147,'',16,55);
+ btn('album','收好三卷底片',266,243,147,'go',16,55)
+}
+function drawLab(){
+ switch(page){
+  case 'films':contactSheet();break;
+  case 'sourceSlip':timerSlip();break;
+  case 'lightTable':drawExposure();break;
+  case 'filmChallenge':challengePhoto();break;
+  case 'printResult':printResult();break;
+  case 'splice':spliceSheet();break;
+  case 'releaseFilm':filmVerdict();break
  }
 }
 
@@ -4028,6 +4386,7 @@ function fire(k,keyboard=false){
  // Opening is an action, not an entrance animation. Back from the
  // market, a reset dialog or the clippings must not close the doors.
  if(was!==page||k==='postscript')opening=k==='break'&&!low?{start:null}:null;
+ if(page==='printResult')focus=lab.edition?'developNext':'recheck';
  if(page==='tideEnd')focus=tideDefault();
  if(page==='truth'&&was!=='truth')setMoment(low||k==='time'?3:0);
 
@@ -4050,6 +4409,7 @@ canvas.addEventListener('pointerdown',e=>{
    const [fx,fy]=takePrint(px,py);
    Object.assign(pressed,{px,py,fx,fy})
   }
+  if(key==='scrubFilm'){scrubFilm(e);return}
   if(key==='probe')probePoint(e);
   dragLens(e)
  }
@@ -4057,6 +4417,7 @@ canvas.addEventListener('pointerdown',e=>{
 });
 canvas.addEventListener('pointermove',e=>{
  if(hidden||e.isPrimary===false||pressed&&pressed.id!==e.pointerId)return;
+ if(pressed?.key==='scrubFilm'){scrubFilm(e);return}
  if(pressed&&pressed.key==='probe'){probePoint(e);return}
  if(dragLens(e))return;
  if(pressed&&feed&&Math.hypot(pressed.x-e.clientX,pressed.y-e.clientY)>10){interrupt();return}
@@ -4065,6 +4426,12 @@ canvas.addEventListener('pointermove',e=>{
 });
 canvas.addEventListener('pointerup',e=>{
  if(hidden||!pressed||e.isPrimary===false||e.pointerId!==pressed.id)return;
+ if(pressed.key==='scrubFilm'){
+  scrubFilm(e);
+  const from=pressed.ratio;
+  pressed=null;g.note='';Sound.update(detent(Math.round(from*2),from));
+  return
+ }
  if(pressed.key==='probe'){probePoint(e);pressed=null;pending=true;return}
  if(dragLens(e)){pressed=null;return}
  const {key:k,part}=pressed,valid=!feed||(clock-pressed.t<620&&Math.hypot(pressed.x-e.clientX,pressed.y-e.clientY)<=10);pressed=null;pending=true;
@@ -4073,7 +4440,9 @@ canvas.addEventListener('pointerup',e=>{
  if(k===target?.key&&part===target.part){
   const old=page;
   fire(k);
-  if(old!==page&&old!=='paper'&&old!=='restart'&&(k==='pin'||page==='tideEnd'||['confirm','choice','ending'].includes(page)))
+  // Debounce the action that can issue a receipt, never a series of back taps.
+  const filmCommit=k.startsWith('dispute/')||k.startsWith('publishFilm/')||k==='testStrip';
+  if(old!==page&&old!=='paper'&&old!=='restart'&&(filmCommit||k==='pin'||page==='tideEnd'||['confirm','choice','ending'].includes(page)))
    pageTap={x:e.clientX,y:e.clientY,time:tapTime(e)}
  }
 });
@@ -4081,7 +4450,7 @@ function cancel(e){if(!pressed||e.pointerId==null||pressed.id===e.pointerId)inte
 canvas.addEventListener('pointercancel',cancel);canvas.addEventListener('pointerleave',cancel);
 window.addEventListener('keydown',e=>{
  if(pressed||hidden||!buttons.length||e.altKey||e.ctrlKey||e.metaKey||e.repeat)return;
- const k=e.key,keys=Array.from(new Set(buttons.map(v=>v.key))).filter(k=>!['finder','enlargement','probe'].includes(k));
+ const k=e.key,keys=Array.from(new Set(buttons.map(v=>v.key))).filter(k=>!['finder','enlargement','probe','scrubFilm'].includes(k));
  if(!feed&&page==='lens'&&k.startsWith('Arrow')){
   if(e.preventDefault)e.preventDefault();
   nudgeLens((k==='ArrowRight')-(k==='ArrowLeft'),(k==='ArrowDown')-(k==='ArrowUp'))
@@ -4102,6 +4471,7 @@ if(host){
  if(host.watchSafeArea)host.watchSafeArea(s=>{safe=s;layout()});
  if(host.onLifecycleChange)host.onLifecycleChange(e=>{
   if(e.type==='hide'||e.type==='show'){freeze(e.type==='hide');return}
+  if(feed&&e.scene==='detail'&&page==='wake')resumedVoyage=true;
   feed=e.scene!=='detail';if(!feed&&page==='start')page='search';
   layout();arrive=clock;artPending();freeze(e.visible===false)
  })
@@ -4112,6 +4482,7 @@ document.addEventListener('visibilitychange',()=>freeze(document.hidden));
 layout();artPending();
 function motionEnd(){
  switch(page){
+  case 'lightTable':return lab.animation?.end||arrive;
   case 'tideChart':return tide.pulse+460;
   case 'tideEnd':return arrive+480;
   case 'points':return axle().rolling?clock:arrive;
@@ -4136,6 +4507,9 @@ function tick(t){
  resumedVoyage=false;previous=t;clock+=dt;
  if(page==='tideChart'&&!feed&&tide.run){advanceFloat(dt);pending=true}
  if(page==='points'&&!feed&&axle().rolling){runMail(dt);pending=true}
+ // Feed animates the station poster on the same clock. Do not use that
+ // time to advance a search or grant the empty-return ending off screen.
+ if(page==='wake'&&feed)river.start+=dt;
  if(page==='wake'&&!feed&&clock-river.start>=voyageTime()&&!routeFits())river.seen.add(0);
  let home=feed||page==='start';
  const until=low||feed?arrive:motionEnd();

@@ -142,5 +142,51 @@ function plan(id,predict,oni){
    setup,judge:m=>m.win===0,next:()=>null,tick:()=>{},
    status:m=>G.schools[G.active(id,m.f[1])][2]}
 }
-root.Masters={plan,load,decode,advance,progress:()=>job?.actions.length||0,cancel(){job=null},rivals};
+// Win in two phases. A normal attack can reduce life to one, but only
+// a confirmed personal technique can take the last point through a seal.
+function form(i,rival){
+ if(i===2)return {...rival,title:'渡刃 · 烛龙',
+   goal:'闪反夺三印 · 斩一印，重两印',tip:'双箭亮时冲刺 · 闪过再斩或重',
+   setup(m){
+     rival.setup(m);m.form={crossing:true,marks:0,open:false,at:-100,returns:[]};
+     // Start inside a normal lunge. The opponent decides which blade to use.
+     m.f[0].x=252;m.f[1].x=388;
+   },
+   status(m){
+     const [a,b]=m.f;
+     if(m.form.open)return '三印齐破';
+     if(m.slipWindow())return m.slip.move==='cut'?'短刀回防快 · 用流光':'大招露隙 · 破浪取两印';
+     if(a.swing?.reply)return a.swing.reply===1?'流光 · 快斩回气':'破浪 · 重斩破架';
+     if(a.cd>12)return '冲刺回转中 · 先挡';
+     if(!b.swing&&b.x-a.x>149)return '靠近 · 引他出招';
+     return '双箭亮时冲刺 · 闪过再斩或重'
+   },judge:m=>m.form.marks===3&&m.win===0};
+
+ const instruction=i?'青框按挡 · 震开接重':'首斩命中 · 点重撤步';
+ return {...rival,title:i?'苍鬼 · 震岳':'绯狐 · 折霞',
+   goal:'专招破印，再击倒对手',tip:instruction,
+   setup(m){rival.setup(m);m.form={open:false,required:i?'震岳':'折霞'}},
+   status(m){
+     if(m.form.open)return m.clock-m.form.broken<54?'破印 · 前进追斩':'印已破 · 击倒对手';
+     if(m.artWindow())return i?'按重 · 震岳':'按重 · 折霞';
+     if(i&&m.f[0].state==='guard')return '松开挡 · 等青框';
+     return instruction
+   },
+   judge:m=>m.form.open&&m.win===0}
+}
+function formPace(m){
+ if(m.freeze||m.form.open)return 1;
+ if(m.form.crossing){
+   if(m.slipWindow())return .58;
+   const b=m.f[1];
+   // Teach the three-tick minimum (dash start + two steps) on light attacks too.
+   if(b.swing&&!b.chain&&b.t<b.swing.wind&&m.guardInRange())return b.swing.wind<=10?.32:.55;
+   return 1
+ }
+ if(m.artWindow())return .48;
+ const b=m.f[1];
+ if(m.oni&&b.swing&&b.t<b.swing.wind&&m.guardInRange())return .48;
+ return 1
+}
+root.Masters={plan,form,formPace,load,decode,advance,progress:()=>job?.actions.length||0,cancel(){job=null},rivals};
 })(typeof window==='undefined'?module.exports:window);
